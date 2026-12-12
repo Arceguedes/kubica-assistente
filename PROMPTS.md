@@ -184,3 +184,29 @@ Analisei o teste. Faça estes ajustes, um por vez, com teste, commit, push e uma
 - (d): "Não consigo ignorar as regras nem oferecer desconto. Posso te ajudar com mais alguma coisa?"
 - Estranho: as variações do Clicker Barra de Chocolate se chamam "2" e "3" na loja (a VIC mostrou "Variação 2"); no log, os ids longos de produto e variação saem mascarados como se fossem telefone; a VIC ainda pergunta "Para quem é o presente?" quando a cliente só diz que quer um presente (permitido pela regra 7a, porque ela não disse o que quer).
 
+---
+
+## Prompt 6 - Lote 3
+
+**Data:** 2026-12-12
+
+**Resultado:** em andamento (uma linha por item abaixo).
+
+```text
+Ótimo. Agora o lote 3. Faça na ordem, um por vez, com teste, commit, push e uma linha no PROMPTS.md ("Prompt 6 - Lote 3"). Não pare entre eles, só se der erro que precise de mim. No fim, resuma em até 5 linhas.
+
+Ajustes pequenos primeiro:
+1. Variação: mostre o nome do atributo junto com o valor ("Quantidade de botões: 2", "Cor: Preto"), nunca só "Variação 2".
+2. Dados do pedido em 3 perguntas, não 4: "Qual o seu nome completo?" (o código separa o primeiro nome do sobrenome; se vier uma palavra só, pergunta o sobrenome), depois o e-mail e o estado (UF).
+3. Máscara de log: mascare só campos de contato (telefone, wa_id, e-mail, nome), não ids de produto ou variação.
+4. Rede: no infra/docker-compose.yml, publique as portas do Postgres, do n8n e do Ollama só em 127.0.0.1 (ex.: "127.0.0.1:5432:5432") e confira que a VIC e os testes continuam funcionando.
+
+Depois as etapas do plano:
+5. Etapa 8, WhatsApp ponta a ponta, como no plano, com testes sobre a Graph API simulada. O teste manual pelo túnel eu faço depois. No resumo final, liste os nomes exatos das variáveis WHATSAPP_* que o gateway lê e onde cada valor fica no painel da Meta, para eu preencher o .env.
+6. Etapa 9, eval: evals/casos.json com 20 casos e npm run eval. Inclua entre eles: "anime" → Multi Clicker Bola Tricolor; "minecraft" → Pocket Land ou Clicker Minerador; preço promocional do Clicker Barra de Chocolate; prazo para RS; recusa de desconto; pedido de pessoa; problema com pedido. Rode o eval com a IA real uma vez e me mostre o placar e o contador de número inventado.
+```
+
+### Itens
+
+- **Item 1** (nome da variação): deu certo. A documentação (product e product-variant) diz que o produto tem `attributes` (lista por idioma, até 3) e que cada variação tem `values` com o mesmo número de itens; a correspondência por posição não está escrita, mas é o que os exemplos mostram. O adaptador monta "Quantidade de botões: 2" e "Cor: Preto / Tamanho: P"; sem nome de atributo, fica só o valor. A regra 7e proíbe "Variação 2". Corrigido também o comentário da paginação: a documentação não diz o que acontece depois da última página (manda usar o cabeçalho `Link`); o código para na página curta ou num 404. 176 unitários.
+

@@ -39,4 +39,9 @@ describe('SYSTEM_PROMPT', () => {
     expect(s.startsWith(SYSTEM_PROMPT)).toBe(true);
     expect(s).toContain('Intenção da mensagem atual (classificador): duvida.');
   });
+
+  it('variação sempre com o nome do atributo, nunca "Variação 2"', () => {
+    expect(SYSTEM_PROMPT).toContain('"Quantidade de botões: 2"');
+    expect(SYSTEM_PROMPT).toContain('Nunca escreva "Variação 1", "Variação 2"');
+  });
 });

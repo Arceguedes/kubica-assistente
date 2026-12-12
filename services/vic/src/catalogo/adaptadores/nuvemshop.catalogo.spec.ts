@@ -1,5 +1,6 @@
 import {
   CACHE_MS,
+  nomeDaVariacao,
   ErroNuvemshop,
   NuvemshopCatalogo,
   NUVEMSHOP_API,
@@ -206,5 +207,36 @@ describe('NuvemshopCatalogo (fetch simulado)', () => {
       ['2', null],
       ['3', 0],
     ]);
+  });
+
+  it('variação com o nome do atributo: "Quantidade de botões: 2", "Cor: Preto / Tamanho: P"', async () => {
+    const { catalogo } = montar(
+      resposta([
+        {
+          ...PRODUTO,
+          attributes: [{ pt: 'Quantidade de botões' }],
+          variants: [{ ...PRODUTO.variants[0], values: [{ pt: '2' }] }],
+        },
+        {
+          ...PRODUTO,
+          id: 2,
+          attributes: [{ pt: 'Cor' }, { es: 'Tamaño', pt: 'Tamanho' }],
+          variants: [
+            { ...PRODUTO.variants[0], values: [{ pt: 'Preto' }, { pt: 'P' }] },
+          ],
+        },
+      ]),
+    );
+    const nomes = (await catalogo.listar()).map((p) => p.variacoes[0].nome);
+    expect(nomes).toEqual([
+      'Quantidade de botões: 2',
+      'Cor: Preto / Tamanho: P',
+    ]);
+  });
+
+  it('nomeDaVariacao: sem atributo fica só o valor; valor vazio some', () => {
+    expect(nomeDaVariacao([], ['Azul'])).toBe('Azul');
+    expect(nomeDaVariacao(['Cor', 'Tamanho'], ['Azul', ''])).toBe('Cor: Azul');
+    expect(nomeDaVariacao(['Cor'], [])).toBe('');
   });
 });

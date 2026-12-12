@@ -25,10 +25,13 @@ export const CACHE_MS = 5 * 60_000;
 /**
  * Catálogo da Nuvemshop (API 2025-03).
  * Conferido em https://tiendanube.github.io/api-documentation/ (product,
- * product-variant): GET /products aceita published, page e per_page (até
- * 200) e responde 404 depois da última página; name, description e values
- * vêm por idioma; tags é texto separado por vírgula; categories traz name;
- * price é texto; price null = só contato; stock null = sem limite.
+ * product-variant, intro): GET /products aceita published, page e per_page
+ * (até 200); o que acontece depois da última página a documentação não diz,
+ * então paramos na página curta ou num 404. name, description, attributes e
+ * values vêm por idioma; attributes (até 3) dá o nome de cada valor da
+ * variação, na mesma quantidade; tags é texto separado por vírgula;
+ * categories traz name; price é texto; price null = só contato; stock null =
+ * sem limite.
  * O ?q= procura só no nome, por isso a busca é feita no código
  * (src/catalogo/busca) sobre a lista inteira, guardada por 5 minutos.
  */
@@ -48,6 +51,7 @@ interface ProdutoNs {
   name: Idiomas;
   description?: Idiomas;
   tags?: string | null;
+  attributes?: Idiomas[];
   categories?: { name?: Idiomas }[];
   published?: boolean;
   visibility?: string;
@@ -101,7 +105,7 @@ export class NuvemshopCatalogo extends Catalogo {
       try {
         lote = await this.api.get<ProdutoNs[]>(`/products?${params}`);
       } catch (err) {
-        // A API responde 404 quando a página passa da última.
+        // Depois da última página: a documentação não diz; 404 também encerra.
         if (err instanceof ErroNuvemshop && err.status === 404) break;
         throw err;
       }
@@ -150,17 +154,25 @@ function paraProdutoCatalogo(p: ProdutoNs): ProdutoCatalogo {
     categorias: (p.categories ?? []).map((c) => texto(c.name)).filter(Boolean),
     variacoes: (p.variants ?? [])
       .filter((v) => v.price !== null) // price null: a loja só atende por contato
-      .map(paraVariacao),
+      .map((v) => paraVariacao(v, (p.attributes ?? []).map(texto))),
   };
 }
 
-function paraVariacao(v: VarianteNs): Variacao {
+/** "Cor: Preto / Tamanho: P"; sem nome de atributo, só o valor. */
+export function nomeDaVariacao(atributos: string[], valores: string[]): string {
+  return valores
+    .map((valor, i) => (atributos[i] ? `${atributos[i]}: ${valor}` : valor))
+    .filter((parte) => parte && !parte.endsWith(': '))
+    .join(' / ');
+}
+
+function paraVariacao(v: VarianteNs, atributos: string[]): Variacao {
   const preco = paraCentavos(v.price as string);
   const promo = v.promotional_price ? paraCentavos(v.promotional_price) : 0;
   const emPromocao = promo > 0 && promo < preco;
   return {
     id: String(v.id),
-    nome: (v.values ?? []).map(texto).filter(Boolean).join(' / '),
+    nome: nomeDaVariacao(atributos, (v.values ?? []).map(texto)),
     precoCentavos: emPromocao ? promo : preco,
     ...(emPromocao ? { precoOriginalCentavos: preco } : {}),
     estoque: v.stock_management === false ? null : (v.stock ?? null),
