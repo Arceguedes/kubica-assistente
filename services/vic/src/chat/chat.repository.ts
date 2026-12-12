@@ -63,4 +63,16 @@ export class ChatRepository {
       [conversaId, 'user', texto, agente],
     );
   }
+
+  /** Mensagem do bot fora da troca normal (ex.: link de pagamento). */
+  async gravarDoBot(
+    conversaId: string,
+    texto: string,
+    agente = 'vic',
+  ): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO mensagens (conversa_id, papel, texto, agente) VALUES ($1, $2, $3, $4)',
+      [conversaId, 'assistant', texto, agente],
+    );
+  }
 }

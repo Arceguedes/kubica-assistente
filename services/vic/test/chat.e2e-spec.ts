@@ -245,6 +245,78 @@ describe('Chat (e2e)', () => {
     expect(rowCount).toBe(1);
   });
 
+  it('Gerar link e pago (pagamento falso): link único, pedido pago, mensagens e eventos', async () => {
+    const conversaId = nova();
+    modelo.roteiro(
+      chamada('t1', 'preparar_pedido', {
+        itens: [
+          {
+            produto_id: 'fidget-cubo',
+            variacao_id: 'fidget-cubo-azul',
+            quantidade: 1,
+          },
+        ],
+        nome: 'Ana',
+        sobrenome: 'Souza',
+        email: 'ana@exemplo.com',
+        uf: 'CE',
+      }),
+      textoSimples('Confere o resumo, por favor.'),
+    );
+    await conversar(conversaId, 'pode fechar');
+    const {
+      rows: [pedido],
+    } = await pool.query<{ id: string }>(
+      'SELECT id FROM pedidos WHERE conversa_id = $1',
+      [conversaId],
+    );
+
+    const link = await request(app.getHttpServer())
+      .post(`/pedidos/${pedido.id}/confirmar`)
+      .expect(200);
+    const deNovo = await request(app.getHttpServer())
+      .post(`/pedidos/${pedido.id}/confirmar`)
+      .expect(200);
+    expect(deNovo.body).toEqual(link.body);
+    expect(link.body.mensagem).toBe(
+      `Pronto! Aqui está o link para pagar: ${link.body.url}`,
+    );
+
+    const pago = await request(app.getHttpServer())
+      .post(`/pagamentos/${link.body.pagamentoId}/simular-pago`)
+      .expect(200);
+    expect(pago.body.estado).toBe('confirmado');
+
+    const { rows: estado } = await pool.query(
+      `SELECT p.estado AS pedido, g.estado AS pagamento, g.valor_centavos
+         FROM pedidos p JOIN pagamentos g ON g.pedido_id = p.id WHERE p.id = $1`,
+      [pedido.id],
+    );
+    expect(estado).toEqual([
+      { pedido: 'pago', pagamento: 'confirmado', valor_centavos: 3990 },
+    ]);
+    const { rows: tipos } = await pool.query<{ tipo: string }>(
+      `SELECT tipo FROM eventos WHERE conversa_id = $1 AND tipo IN ('link_gerado', 'pago') ORDER BY id`,
+      [conversaId],
+    );
+    expect(tipos.map((t) => t.tipo)).toEqual(['link_gerado', 'pago']);
+    const { rows: msgs } = await pool.query<{ texto: string }>(
+      `SELECT texto FROM mensagens WHERE conversa_id = $1 AND papel = 'assistant' ORDER BY id`,
+      [conversaId],
+    );
+    expect(msgs.slice(-2).map((m) => m.texto)).toEqual([
+      link.body.mensagem,
+      'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
+    ]);
+
+    await request(app.getHttpServer())
+      .post('/pedidos/nao-e-uuid/confirmar')
+      .expect(400);
+    await request(app.getHttpServer())
+      .post(`/pedidos/${randomUUID()}/confirmar`)
+      .expect(404);
+  });
+
   it('limpeza LGPD apaga só conversas paradas há mais de 90 dias, com tudo junto', async () => {
     const antiga = nova();
     const recente = nova();

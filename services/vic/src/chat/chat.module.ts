@@ -18,5 +18,6 @@ import { ChatService } from './chat.service.js';
   ],
   controllers: [ChatController],
   providers: [ChatService, ChatRepository],
+  exports: [ChatRepository],
 })
 export class ChatModule {}

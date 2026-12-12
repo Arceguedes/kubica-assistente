@@ -11,7 +11,9 @@ export type MotivoPassagem =
   | 'ia_pediu_equipe'
   | 'problema'
   | 'pessoa'
-  | 'orcamento';
+  | 'orcamento'
+  | 'falha_pagamento'
+  | 'falha_confirmacao';
 
 /**
  * Passa a conversa para a equipe: pausa o bot, registra a passagem e avisa.

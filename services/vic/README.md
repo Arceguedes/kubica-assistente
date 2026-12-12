@@ -11,7 +11,8 @@ não conhece nenhum SDK. Um teste de arquitetura garante isso.
 | `IA_MODELO` | `claude-sonnet-5-5` | Modelo dos agentes (adaptador anthropic) |
 | `IA_MODELO_RAPIDO` | `claude-haiku-5-5` | Classificador de intenção (mesma porta de IA) |
 | `CATALOGO_PROVEDOR` | `arquivo` | `arquivo` (`data/catalogo.json`, exemplo) ou `nuvemshop` |
-| `NUVEMSHOP_LOJA_ID`, `NUVEMSHOP_TOKEN`, `NUVEMSHOP_USER_AGENT` | - | Só com `CATALOGO_PROVEDOR=nuvemshop` |
+| `PAGAMENTO_PROVEDOR` | `falso` | `falso` (loja pausada, pago simulado) ou `nuvemshop-rascunho` (exige `CATALOGO_PROVEDOR=nuvemshop`) |
+| `NUVEMSHOP_LOJA_ID`, `NUVEMSHOP_TOKEN`, `NUVEMSHOP_USER_AGENT` | - | Só com o catálogo ou o pagamento da Nuvemshop |
 | `VIC_ANTHROPIC_API_KEY` | - | Chave da VIC (só com `IA_PROVEDOR=anthropic`) |
 
 Ferramentas ficam em `src/ferramentas/` (uma por arquivo) e entram na VIC pelo
@@ -27,6 +28,14 @@ nunca podem ter dados pessoais.
 5. O roteador (`src/roteador/roteador.ts`) escolhe o destino: `duvida` e `compra` vão para a VIC. `problema` e `pessoa` recebem a `FRASE_EQUIPE`, sem IA, e a conversa passa para pessoa. `orcamento` vai para a HEX quando ela existir; até lá, recebe a frase da HEX e passa para pessoa.
 6. Plano B: se a IA falhar, vier vazia ou passar de 3 ferramentas, a resposta é a `FRASE_EQUIPE` e a conversa passa para pessoa (`src/pessoa`).
 7. Cada passo grava um evento (`src/eventos`) para o painel.
+
+## Do pedido ao pago
+
+1. A VIC pede só nome, sobrenome, e-mail e UF (uma pergunta por mensagem) e chama `preparar_pedido`.
+2. O código confere preço e estoque no catálogo, pega o frete em `data/fretes.json` (UF sem valor = "frete a combinar", 0), grava o pedido (`src/pedidos`) e manda o resumo e o botão "Gerar link". O modelo não vê nenhum valor.
+3. O botão chama `POST /pedidos/:id/confirmar`: o provedor de pagamento (`src/pagamentos`) cria o link, uma vez só por pedido.
+4. Pago: o pedido fica `pago` e só então o código chama `confirmar` no provedor. Na Nuvemshop, é o `POST /draft_orders/{id}/confirm`, que converte o rascunho em pedido. Se falhar, a conversa vai para a equipe.
+5. Na demo (`PAGAMENTO_PROVEDOR=falso`), o pago é simulado com `POST /pagamentos/:id/simular-pago` (essa rota não existe com outro provedor).
 
 ## Onde a HEX vai entrar
 
@@ -46,7 +55,7 @@ Conversas, mensagens, eventos, passagem para pessoa, LGPD, plano B e, depois, pe
 | `catalogo.json` | Catálogo do adaptador `arquivo` (`buscar_produtos`) | **Exemplo para a demo:** troque pelos produtos reais |
 | `fretes.json` | Frete por UF em centavos (pedido, etapa 4) | **Vazio:** a Kubica preenche |
 
-Trocar o catálogo segue o mesmo caminho da IA: adaptador novo em `src/catalogo/adaptadores/` + `CATALOGO_PROVEDOR` no `.env`.
+Trocar o catálogo ou o pagamento segue o mesmo caminho da IA: adaptador novo em `src/catalogo/adaptadores/` ou `src/pagamentos/adaptadores/` + `CATALOGO_PROVEDOR` ou `PAGAMENTO_PROVEDOR` no `.env`.
 
 ## Trocar de IA
 

@@ -1,24 +1,23 @@
+import {
+  ClienteNuvemshop,
+  ErroNuvemshop,
+  type ConfigNuvemshop,
+} from '../../nuvemshop/cliente-nuvemshop.js';
 import { Catalogo, type Produto, type Variacao } from '../catalogo.js';
 import { paraCentavos } from '../dinheiro.js';
 
+export {
+  ErroNuvemshop,
+  NUVEMSHOP_API,
+} from '../../nuvemshop/cliente-nuvemshop.js';
+
 /**
  * Catálogo da Nuvemshop (API 2025-03).
- * Conferido em https://tiendanube.github.io/api-documentation/ (intro,
- * authentication, product, product-variant): cabeçalhos Authorization: Bearer
- * e User-Agent obrigatórios; GET /products?q= busca em nome, tags e SKU;
- * name e values vêm por idioma; price é texto; stock null com
- * stock_management false = estoque infinito; price null = só contato.
+ * Conferido em https://tiendanube.github.io/api-documentation/ (product,
+ * product-variant): GET /products?q= busca em nome, tags e SKU; name e values
+ * vêm por idioma; price é texto; stock null com stock_management false =
+ * estoque infinito; price null = só contato.
  */
-export const NUVEMSHOP_API = 'https://api.nuvemshop.com.br/2025-03';
-
-export interface ConfigNuvemshop {
-  lojaId: string;
-  token: string;
-  userAgent: string;
-  fetch?: typeof fetch;
-  timeoutMs?: number;
-}
-
 type Idiomas = Record<string, string> | string | null | undefined;
 
 interface VarianteNs {
@@ -40,16 +39,16 @@ interface ProdutoNs {
 }
 
 export class NuvemshopCatalogo extends Catalogo {
-  private readonly fetch: typeof fetch;
+  private readonly api: ClienteNuvemshop;
 
-  constructor(private readonly config: ConfigNuvemshop) {
+  constructor(config: ConfigNuvemshop) {
     super();
-    this.fetch = config.fetch ?? fetch;
+    this.api = new ClienteNuvemshop(config);
   }
 
   async buscar(texto: string, limite: number): Promise<Produto[]> {
     const params = new URLSearchParams({ q: texto, per_page: '30' });
-    const lista = await this.get<ProdutoNs[]>(`/products?${params}`);
+    const lista = await this.api.get<ProdutoNs[]>(`/products?${params}`);
     return lista
       .filter(visivel)
       .map(paraProduto)
@@ -60,44 +59,12 @@ export class NuvemshopCatalogo extends Catalogo {
   async obter(id: string): Promise<Produto | undefined> {
     if (!/^\d+$/.test(id)) return undefined;
     try {
-      const p = await this.get<ProdutoNs>(`/products/${id}`);
+      const p = await this.api.get<ProdutoNs>(`/products/${id}`);
       return visivel(p) ? paraProduto(p) : undefined;
     } catch (err) {
       if (err instanceof ErroNuvemshop && err.status === 404) return undefined;
       throw err;
     }
-  }
-
-  private async get<T>(caminho: string): Promise<T> {
-    const resp = await this.fetch(
-      `${NUVEMSHOP_API}/${this.config.lojaId}${caminho}`,
-      {
-        headers: {
-          Authorization: `Bearer ${this.config.token}`,
-          'User-Agent': this.config.userAgent,
-          'Content-Type': 'application/json',
-        },
-        signal: AbortSignal.timeout(this.config.timeoutMs ?? 10_000),
-      },
-    );
-    if (!resp.ok) {
-      // Nunca põe o token na mensagem.
-      throw new ErroNuvemshop(
-        resp.status,
-        `Nuvemshop respondeu ${resp.status} em ${caminho.split('?')[0]}`,
-      );
-    }
-    return (await resp.json()) as T;
-  }
-}
-
-export class ErroNuvemshop extends Error {
-  constructor(
-    readonly status: number,
-    mensagem: string,
-  ) {
-    super(mensagem);
-    this.name = 'ErroNuvemshop';
   }
 }
 

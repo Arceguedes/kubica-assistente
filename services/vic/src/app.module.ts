@@ -7,6 +7,7 @@ import { rootEnvPath } from './config/env-path.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { LgpdModule } from './lgpd/lgpd.module.js';
+import { PagamentosModule } from './pagamentos/pagamentos.module.js';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { LgpdModule } from './lgpd/lgpd.module.js';
     ChatModule,
     HealthModule,
     LgpdModule,
+    PagamentosModule,
   ],
   providers: [
     // Global: vale para toda rota, inclusive nos testes e2e.
