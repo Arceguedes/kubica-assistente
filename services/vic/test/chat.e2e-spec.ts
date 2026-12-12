@@ -19,7 +19,9 @@ import {
   type Evento,
   type PedidoConversa,
 } from './../src/ia/modelo-linguagem.js';
+import { MODELO_RAPIDO } from './../src/ia/ia.module.js';
 import { LimpezaService } from './../src/lgpd/limpeza.service.js';
+import { PessoaService } from './../src/pessoa/pessoa.service.js';
 import { AVISO_LGPD, FRASE_EQUIPE } from './../src/frases.js';
 
 /** Modelo falso que cada teste reprograma (sem crédito). */
@@ -54,6 +56,15 @@ describe('Chat (e2e)', () => {
     })
       .overrideProvider(ModeloLinguagem)
       .useValue(modelo)
+      // Modelo rápido: o classificador cai na regra; o resumo é este texto.
+      .overrideProvider(MODELO_RAPIDO)
+      .useValue({
+        async *conversar() {
+          yield* textoSimples(
+            'Cliente pediu atendente.\nEquipe deve responder.',
+          );
+        },
+      })
       .compile();
     app = moduleFixture.createNestApplication();
     await app.init();
@@ -190,6 +201,24 @@ describe('Chat (e2e)', () => {
       [conversaId],
     );
     expect(evs[0].dados).toEqual({ intencao: 'pessoa', origem: 'regra' });
+
+    await app.get(PessoaService).aguardarResumos();
+    const { rows: passagens } = await pool.query(
+      'SELECT motivo, fatos, resumo FROM passagens_pessoa WHERE conversa_id = $1',
+      [conversaId],
+    );
+    expect(passagens).toEqual([
+      {
+        motivo: 'pessoa',
+        fatos: {
+          motivo: 'pessoa',
+          agente: 'vic',
+          canal: 'api',
+          intencao: 'pessoa',
+        },
+        resumo: 'Cliente pediu atendente.\nEquipe deve responder.',
+      },
+    ]);
   });
 
   it('compra: preparar_pedido grava pedido e itens e manda resumo + botão', async () => {
