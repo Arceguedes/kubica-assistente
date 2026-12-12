@@ -11,7 +11,10 @@ import { ChatService } from './chat.service.js';
   providers: [
     ChatService,
     ChatRepository,
-    { provide: RegistroFerramentas, useFactory: () => new RegistroFerramentas() },
+    {
+      provide: RegistroFerramentas,
+      useFactory: () => new RegistroFerramentas(),
+    },
   ],
 })
 export class ChatModule {}
