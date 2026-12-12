@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Catalogo } from '../../catalogo/catalogo.js';
+import { BuscaCatalogo } from '../../catalogo/busca/busca-catalogo.js';
 import { EventosService } from '../../eventos/eventos.service.js';
 import { criarBuscarProdutos } from '../../ferramentas/buscar-produtos.js';
 import { consultarPolitica } from '../../ferramentas/consultar-politica.js';
@@ -17,14 +17,14 @@ export const MAX_TOKENS = 600;
 
 /** Ferramentas da VIC. */
 export function ferramentasDaVic(
-  catalogo: Catalogo,
+  busca: BuscaCatalogo,
   eventos: Pick<EventosService, 'registrar'>,
   pedidos: Pick<PedidosService, 'preparar'>,
 ): FerramentaExecutavel[] {
   return [
     consultarPrazo,
     consultarPolitica,
-    criarBuscarProdutos(catalogo, eventos),
+    criarBuscarProdutos(busca, eventos),
     criarPrepararPedido(pedidos, eventos, 'vic'),
   ];
 }
@@ -38,13 +38,13 @@ export class VicAgente extends Agente {
 
   constructor(
     @Inject(ModeloLinguagem) private readonly modelo: ModeloLinguagem,
-    @Inject(Catalogo) catalogo: Catalogo,
+    @Inject(BuscaCatalogo) busca: BuscaCatalogo,
     @Inject(EventosService) eventos: Pick<EventosService, 'registrar'>,
     @Inject(PedidosService) pedidos: Pick<PedidosService, 'preparar'>,
   ) {
     super();
     this.ferramentas = new RegistroFerramentas(
-      ferramentasDaVic(catalogo, eventos, pedidos),
+      ferramentasDaVic(busca, eventos, pedidos),
     );
   }
 

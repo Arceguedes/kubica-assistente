@@ -1,19 +1,21 @@
 import {
+  CACHE_MS,
   ErroNuvemshop,
   NuvemshopCatalogo,
   NUVEMSHOP_API,
+  POR_PAGINA,
 } from './nuvemshop.catalogo.js';
 
 function resposta(corpo: unknown, status = 200): Response {
-  return new Response(JSON.stringify(corpo), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  });
+  return new Response(JSON.stringify(corpo), { status });
 }
 
 const PRODUTO = {
   id: 1234,
   name: { pt: 'Chaveiro Pikachu', es: 'Llavero Pikachu' },
+  description: { pt: '<p>Chaveiro &amp; amigo,<br>5&nbsp;cm</p>' },
+  tags: 'pokemon, anime ,presente',
+  categories: [{ name: { pt: 'Chaveiros' } }, { name: { pt: 'Geek' } }],
   published: true,
   visibility: 'visible',
   variants: [
@@ -28,7 +30,7 @@ const PRODUTO = {
     {
       id: 102,
       price: '25.00',
-      promotional_price: null,
+      promotional_price: '0.00',
       stock_management: true,
       stock: 0,
       values: [{ pt: 'Glitter' }],
@@ -36,7 +38,7 @@ const PRODUTO = {
     {
       id: 103,
       price: '30.00',
-      promotional_price: null,
+      promotional_price: '35.00',
       stock_management: false,
       stock: null,
       values: [{ pt: 'Gigante' }, { pt: 'P' }],
@@ -55,24 +57,37 @@ const PRODUTO = {
 function montar(...respostas: Response[]) {
   const fetch = vi.fn<typeof globalThis.fetch>();
   for (const r of respostas) fetch.mockResolvedValueOnce(r);
-  const catalogo = new NuvemshopCatalogo({
-    lojaId: '999',
-    token: 'token-secreto',
-    userAgent: 'Kubica VIC (teste)',
-    fetch,
-  });
-  return { fetch, catalogo };
+  let agora = 1_000;
+  const catalogo = new NuvemshopCatalogo(
+    {
+      lojaId: '999',
+      token: 'token-secreto',
+      userAgent: 'Kubica VIC (teste)',
+      fetch,
+    },
+    () => agora,
+  );
+  return { fetch, catalogo, avancar: (ms: number) => (agora += ms) };
 }
 
 describe('NuvemshopCatalogo (fetch simulado)', () => {
-  it('chama GET /products?q= com Authorization Bearer e User-Agent', async () => {
-    const { fetch, catalogo } = montar(resposta([PRODUTO]));
+  it('lista os publicados com Bearer e User-Agent, página por página', async () => {
+    const pagina1 = Array.from({ length: POR_PAGINA }, (_, i) => ({
+      ...PRODUTO,
+      id: i + 1,
+    }));
+    const { fetch, catalogo } = montar(
+      resposta(pagina1),
+      resposta([{ ...PRODUTO, id: 9999 }]),
+    );
 
-    await catalogo.buscar('pikachu', 3);
+    const todos = await catalogo.listar();
 
-    const [url, init] = fetch.mock.calls[0];
-    expect(url as string).toBe(
-      `${NUVEMSHOP_API}/999/products?q=pikachu&per_page=30`,
+    expect(todos).toHaveLength(POR_PAGINA + 1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [url, init] = fetch.mock.calls[1];
+    expect(url).toBe(
+      `${NUVEMSHOP_API}/999/products?published=true&per_page=200&page=2`,
     );
     expect(init?.headers).toMatchObject({
       Authorization: 'Bearer token-secreto',
@@ -80,45 +95,78 @@ describe('NuvemshopCatalogo (fetch simulado)', () => {
     });
   });
 
-  it('traduz produto: nome em pt, preço promocional em centavos, estoque infinito, sem price null', async () => {
+  it('404 depois da última página encerra a lista', async () => {
+    const pagina1 = Array.from({ length: POR_PAGINA }, (_, i) => ({
+      ...PRODUTO,
+      id: i + 1,
+    }));
+    const { catalogo } = montar(
+      resposta(pagina1),
+      resposta({ description: 'Last page is 1' }, 404),
+    );
+    expect(await catalogo.listar()).toHaveLength(POR_PAGINA);
+  });
+
+  it('traduz: nome pt, descrição sem HTML, tags, categorias, promoção, estoque', async () => {
     const { catalogo } = montar(resposta([PRODUTO]));
 
-    const [p] = await catalogo.buscar('pikachu', 3);
+    const [p] = await catalogo.listar();
 
     expect(p).toEqual({
       id: '1234',
       nome: 'Chaveiro Pikachu',
+      descricao: 'Chaveiro & amigo, 5 cm',
+      tags: ['pokemon', 'anime', 'presente'],
+      categorias: ['Chaveiros', 'Geek'],
       variacoes: [
-        { id: '101', nome: 'Amarelo', precoCentavos: 1990, estoque: 5 },
+        {
+          id: '101',
+          nome: 'Amarelo',
+          precoCentavos: 1990,
+          precoOriginalCentavos: 2500,
+          estoque: 5,
+        },
         { id: '102', nome: 'Glitter', precoCentavos: 2500, estoque: 0 },
         { id: '103', nome: 'Gigante / P', precoCentavos: 3000, estoque: null },
       ],
     });
   });
 
-  it('ignora produto não publicado ou escondido e respeita o limite', async () => {
+  it('ignora escondido e sem variação com preço', async () => {
     const { catalogo } = montar(
       resposta([
         { ...PRODUTO, id: 1, published: false },
         { ...PRODUTO, id: 2, visibility: 'hidden' },
-        { ...PRODUTO, id: 3 },
+        { ...PRODUTO, id: 3, variants: [PRODUTO.variants[3]] },
         { ...PRODUTO, id: 4 },
       ]),
     );
-
-    const r = await catalogo.buscar('x', 1);
-
-    expect(r.map((p) => p.id)).toEqual(['3']);
+    expect((await catalogo.listar()).map((p) => p.id)).toEqual(['4']);
   });
 
-  it('erro HTTP vira ErroNuvemshop sem o token na mensagem', async () => {
+  it('cache de 5 minutos; erro não fica no cache', async () => {
+    const { fetch, catalogo, avancar } = montar(
+      resposta({ error: 'x' }, 500),
+      resposta([PRODUTO]),
+      resposta([PRODUTO, { ...PRODUTO, id: 2 }]),
+    );
+
+    await expect(catalogo.listar()).rejects.toBeInstanceOf(ErroNuvemshop);
+    expect(await catalogo.listar()).toHaveLength(1);
+    avancar(CACHE_MS - 1);
+    expect(await catalogo.listar()).toHaveLength(1);
+    avancar(1);
+    expect(await catalogo.listar()).toHaveLength(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('erro HTTP sem o token na mensagem', async () => {
     const { catalogo } = montar(resposta({ error: 'x' }, 429));
-
-    const erro = await catalogo.buscar('x', 3).catch((e: unknown) => e);
-
-    expect(erro).toBeInstanceOf(ErroNuvemshop);
-    expect((erro as ErroNuvemshop).status).toBe(429);
-    expect(String((erro as Error).message)).not.toContain('token-secreto');
+    const erro = (await catalogo
+      .listar()
+      .catch((e: unknown) => e)) as ErroNuvemshop;
+    expect(erro.status).toBe(429);
+    expect(erro.message).not.toContain('token-secreto');
   });
 
   it('obter: 404 → undefined; id não numérico nem chama a API', async () => {

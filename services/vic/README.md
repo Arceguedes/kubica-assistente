@@ -30,6 +30,15 @@ nunca podem ter dados pessoais.
 6. Plano B: se a IA falhar, vier vazia ou passar de 3 ferramentas, a resposta é a `FRASE_EQUIPE` e a conversa passa para pessoa (`src/pessoa`).
 7. Cada passo grava um evento (`src/eventos`) para o painel.
 
+## Busca no catálogo
+
+A busca é a mesma para qualquer adaptador (`src/catalogo/busca`). O adaptador só lista os produtos publicados; o da Nuvemshop pagina e guarda a lista por 5 minutos.
+
+1. **Palavra:** o termo, sem acento nem maiúscula, no nome, nas tags e no nome das categorias.
+2. **Significado:** se a palavra achar menos de 3 produtos, o embedding do termo é comparado com o dos produtos (nome + descrição + tags) no pgvector (`produto_embeddings`). Só entra o que tiver similaridade de cosseno a partir de 0,6. O embedding de um produto só é recalculado quando o texto dele muda (hash).
+
+Os embeddings vêm do `nomic-embed-text` no Ollama do compose (`OLLAMA_URL`, `EMBEDDINGS_MODELO`). Se o Ollama estiver fora do ar, fica só a palavra, sem erro, e a busca por significado espera 60 s antes de tentar de novo.
+
 ## Do pedido ao pago
 
 1. A VIC pede só nome, sobrenome, e-mail e UF (uma pergunta por mensagem) e chama `preparar_pedido`.

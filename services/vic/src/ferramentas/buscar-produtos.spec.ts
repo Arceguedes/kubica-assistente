@@ -1,16 +1,18 @@
-import { Catalogo, type Produto } from '../catalogo/catalogo.js';
+import type { Produto } from '../catalogo/catalogo.js';
 import { criarBuscarProdutos, MAX_OPCOES } from './buscar-produtos.js';
 import { ErroFerramenta } from './ferramenta.js';
 
-class CatalogoFixo extends Catalogo {
-  constructor(private readonly produtos: Produto[]) {
-    super();
-  }
+/** Busca fixa: devolve a lista na ordem, respeitando o limite. */
+class CatalogoFixo {
+  constructor(private readonly produtos: Produto[]) {}
   buscar(_texto: string, limite: number) {
-    return Promise.resolve(this.produtos.slice(0, limite));
+    return Promise.resolve({
+      produtos: this.produtos.slice(0, limite),
+      camadas: [],
+    });
   }
-  obter(id: string) {
-    return Promise.resolve(this.produtos.find((p) => p.id === id));
+  alternativas(limite: number) {
+    return Promise.resolve(this.produtos.slice(0, limite));
   }
 }
 

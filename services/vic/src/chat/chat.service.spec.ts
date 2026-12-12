@@ -13,6 +13,7 @@ import {
 } from '../ia/adaptadores/falso.modelo.js';
 import { VicAgente } from '../agentes/vic/vic.agente.js';
 import { ArquivoCatalogo } from '../catalogo/adaptadores/arquivo.catalogo.js';
+import { BuscaCatalogo } from '../catalogo/busca/busca-catalogo.js';
 import type { PedidosService } from '../pedidos/pedidos.service.js';
 import { SYSTEM_PROMPT } from '../agentes/vic/prompt.js';
 import type { Classificador, Intencao } from '../roteador/classificador.js';
@@ -59,7 +60,7 @@ function montar(
     [
       new VicAgente(
         modelo,
-        new ArquivoCatalogo(),
+        new BuscaCatalogo(new ArquivoCatalogo()),
         eventos,
         pedidos ?? { preparar: vi.fn() },
       ),

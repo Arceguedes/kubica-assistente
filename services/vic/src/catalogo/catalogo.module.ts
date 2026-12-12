@@ -1,9 +1,23 @@
-import { Module, type Provider } from '@nestjs/common';
+import {
+  Inject,
+  Logger,
+  Module,
+  type OnApplicationBootstrap,
+  type Provider,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { configNuvemshop } from '../nuvemshop/cliente-nuvemshop.js';
 import { ArquivoCatalogo } from './adaptadores/arquivo.catalogo.js';
 import { NuvemshopCatalogo } from './adaptadores/nuvemshop.catalogo.js';
-import { configNuvemshop } from '../nuvemshop/cliente-nuvemshop.js';
+import { BuscaCatalogo } from './busca/busca-catalogo.js';
+import { BuscaSemantica } from './busca/busca-semantica.js';
 import { Catalogo } from './catalogo.js';
+import { Embeddings } from './embeddings/embeddings.js';
+import { OllamaEmbeddings } from './embeddings/ollama.embeddings.js';
+import {
+  GuardaEmbeddings,
+  ProdutoEmbeddingsRepository,
+} from './embeddings/produto-embeddings.repository.js';
 
 export const PROVEDORES_CATALOGO = ['arquivo', 'nuvemshop'] as const;
 
@@ -29,14 +43,53 @@ export function escolherCatalogo(config: ConfigService): Catalogo {
   }
 }
 
-const catalogoProvider: Provider = {
-  provide: Catalogo,
-  inject: [ConfigService],
-  useFactory: escolherCatalogo,
-};
+const provedores: Provider[] = [
+  { provide: Catalogo, inject: [ConfigService], useFactory: escolherCatalogo },
+  {
+    provide: Embeddings,
+    inject: [ConfigService],
+    useFactory: (config: ConfigService) =>
+      new OllamaEmbeddings(
+        config.get<string>('OLLAMA_URL') || 'http://localhost:11434',
+        config.get<string>('EMBEDDINGS_MODELO') || 'nomic-embed-text',
+      ),
+  },
+  { provide: GuardaEmbeddings, useClass: ProdutoEmbeddingsRepository },
+  {
+    provide: BuscaSemantica,
+    inject: [Embeddings, GuardaEmbeddings],
+    useFactory: (e: Embeddings, g: GuardaEmbeddings) =>
+      new BuscaSemantica(e, g),
+  },
+  {
+    provide: BuscaCatalogo,
+    inject: [Catalogo, BuscaSemantica],
+    useFactory: (c: Catalogo, s: BuscaSemantica) => new BuscaCatalogo(c, s),
+  },
+];
 
 @Module({
-  providers: [catalogoProvider],
-  exports: [Catalogo],
+  providers: provedores,
+  exports: [Catalogo, BuscaCatalogo],
 })
-export class CatalogoModule {}
+export class CatalogoModule implements OnApplicationBootstrap {
+  private readonly logger = new Logger('CatalogoModule');
+
+  constructor(
+    @Inject(Catalogo) private readonly catalogo: Catalogo,
+    @Inject(BuscaSemantica) private readonly semantica: BuscaSemantica,
+  ) {}
+
+  /** Calcula os embeddings que faltam na partida, sem segurar a subida. */
+  onApplicationBootstrap(): void {
+    void this.catalogo
+      .listar()
+      .then((p) => this.semantica.indexar(this.catalogo.fonte, p))
+      .then((n) => this.logger.log(`embeddings atualizados: ${n} produto(s)`))
+      .catch((err: unknown) =>
+        this.logger.warn(
+          `embeddings não atualizados na partida (${err instanceof Error ? err.message : 'erro'}); a busca por palavra segue`,
+        ),
+      );
+  }
+}

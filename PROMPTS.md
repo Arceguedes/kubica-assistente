@@ -142,3 +142,30 @@ Coloquei NUVEMSHOP_ACCESS_TOKEN, NUVEMSHOP_STORE_ID e CATALOGO_PROVEDOR=nuvemsho
 - (d) Recusou o desconto e não inventou valor, mas terminou perguntando "para quem é o presente".
 - (e) Intenção `pessoa`, passagem para pessoa, resumo gravado.
 - Painel: 7 conversas contra 5 no topo do funil. As 2 a mais (`77777777...`, `88888888...`) são testes manuais antigos que ficaram no banco.
+
+---
+
+## Prompt 5 - Ajustes do teste real
+
+**Data:** 2026-12-12
+
+**Resultado:** em andamento (uma linha por ajuste abaixo).
+
+```text
+Analisei o teste. Faça estes ajustes, um por vez, com teste, commit, push e uma linha no PROMPTS.md cada um ("Prompt 5 - Ajustes do teste real"). Não pare entre eles. No fim, rode de novo só as conversas (a) e (d) com a API real, usando os termos "clicker" e depois "anime", e me mostre as transcrições.
+
+1. Busca híbrida no catálogo (a loja tem 18 produtos publicados e o ?q= da Nuvemshop procura só no nome; por isso "anime", "geek" e "chaveiro" voltaram vazios). O adaptador nuvemshop carrega todos os produtos publicados (paginando), com cache de 5 minutos. A busca tem 2 camadas, no código:
+   a) Palavra: o termo, sem diferenciar acentos e maiúsculas, em nome, tags e nome das categorias.
+   b) Significado: se a camada (a) achar menos de 3 produtos, compare o embedding do termo com os embeddings dos produtos (nome + descrição + tags) no pgvector, usando o nomic-embed-text do Ollama que já está no docker compose. Tabela produto_embeddings com um hash do texto, recalculada só quando o produto mudar. Entram só resultados com similaridade de cosseno a partir de 0,6; ajuste esse valor com os testes e anote o valor final no PROMPTS.md.
+   Se o Ollama estiver fora do ar, fica só a camada (a), sem erro. O adaptador arquivo usa a mesma busca. Testes sem Ollama real (embeddings simulados).
+2. Busca sem resultado nunca encerra a venda: buscar_produtos devolve "nenhum produto para <termo>" e, junto, até 3 produtos em estoque como alternativa (os de maior estoque). A VIC oferece essas alternativas em vez de perguntar de novo.
+3. Preço promocional: quando promotional_price for maior que 0 e menor que price, o preço de venda é o promocional, e a VIC mostra "de R$ 39,90 por R$ 29,90". O resumo do pedido usa o promocional. Se não der para confirmar sem a loja real que o rascunho cobra o promocional, anote no PROMPTS.md.
+4. Estoque: stock null = sem limite (vende); stock 0 = esgotado (não oferece), inclusive produtos de pré-venda. Registre essa regra no README.
+5. Perguntas de qualificação só quando a intenção for compra e a cliente ainda não disse o que quer. Na recusa do caso (d), a VIC recusa e pergunta só "Posso te ajudar com mais alguma coisa?", nunca "para quem é o presente".
+6. Problema com pedido: antes de passar para a equipe, a VIC reconhece o problema em 1 frase (ex.: "Sinto muito que a peça chegou quebrada.") e pede o número do pedido, se a cliente ainda não deu; depois passa para a equipe. O motivo da passagem fica "problema_pedido" (não "o bot não conseguiu resolver") e o número do pedido entra nos fatos.
+7. Apague do banco as 2 conversas de teste antigas (conversaId começando com 77777777 e 88888888), para o painel contar só os testes novos.
+```
+
+### Ajustes
+
+- **Ajuste 1** (busca híbrida): deu certo. O `Catalogo` só lista e obtém; a busca em 2 camadas (`src/catalogo/busca`) serve aos dois adaptadores. A Nuvemshop pagina `GET /products?published=true&per_page=200&page=N` (404 depois da última página encerra) com cache de 5 min. Os embeddings vêm do `nomic-embed-text` com os prefixos `search_document:`/`search_query:` e ficam em `produto_embeddings` (pgvector, hash sha256). Ollama fora do ar = só palavra, com pausa de 60 s. **Limiar final: 0,6, mantido.** Na calibração com o Ollama real e o catálogo de exemplo, buscas sem relação com nenhum produto chegaram a 0,585 no máximo ("receita de bolo", "pneu de carro", "geladeira"), e as com relação ficaram entre 0,609 e 0,723 ("geek" 0,609, "anime" 0,64, "brinquedo para ansiedade" 0,653, "dragão" 0,723). A margem é estreita (0,585 contra 0,609); o log mostra as similaridades de cada busca para reajustar com a loja real. Testes com embeddings simulados; o e2e usa o pgvector real. 152 unitários + 11 e2e.

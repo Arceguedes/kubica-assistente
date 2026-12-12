@@ -1,4 +1,5 @@
-import { disponivel, type Catalogo } from '../catalogo/catalogo.js';
+import type { BuscaCatalogo } from '../catalogo/busca/busca-catalogo.js';
+import { disponivel } from '../catalogo/catalogo.js';
 import { formatarReais } from '../catalogo/dinheiro.js';
 import type { EventosService } from '../eventos/eventos.service.js';
 import { ErroFerramenta, type FerramentaExecutavel } from './ferramenta.js';
@@ -11,7 +12,7 @@ export const MAX_OPCOES = 3;
  * preço já formatado ("R$ 39,90"). O modelo nunca vê centavos nem esgotados.
  */
 export function criarBuscarProdutos(
-  catalogo: Catalogo,
+  busca: Pick<BuscaCatalogo, 'buscar' | 'alternativas'>,
   eventos: Pick<EventosService, 'registrar'>,
 ): FerramentaExecutavel {
   return {
@@ -37,15 +38,18 @@ export function criarBuscarProdutos(
     },
 
     async executar(argumentos, contexto) {
-      const busca =
+      const termo =
         typeof argumentos.busca === 'string' ? argumentos.busca.trim() : '';
-      if (busca.length < 2) {
+      if (termo.length < 2) {
         throw new ErroFerramenta(
           'Diga o que procurar, ex.: "chaveiro pokemon".',
         );
       }
       // Busca mais que 3 porque alguns podem estar esgotados.
-      const encontrados = await catalogo.buscar(busca, MAX_OPCOES * 3);
+      const { produtos: encontrados } = await busca.buscar(
+        termo,
+        MAX_OPCOES * 3,
+      );
       const produtos = encontrados
         .map((p) => ({
           id: p.id,

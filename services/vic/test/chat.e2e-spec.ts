@@ -20,6 +20,8 @@ import {
   type PedidoConversa,
 } from './../src/ia/modelo-linguagem.js';
 import { MODELO_RAPIDO } from './../src/ia/ia.module.js';
+import { Embeddings } from './../src/catalogo/embeddings/embeddings.js';
+import { GuardaEmbeddings } from './../src/catalogo/embeddings/produto-embeddings.repository.js';
 import { LimpezaService } from './../src/lgpd/limpeza.service.js';
 import { PessoaService } from './../src/pessoa/pessoa.service.js';
 import { AVISO_LGPD, FRASE_EQUIPE } from './../src/frases.js';
@@ -51,6 +53,8 @@ describe('Chat (e2e)', () => {
 
   beforeAll(async () => {
     process.env.IA_PROVEDOR = 'falso';
+    // Testes nunca usam a loja real, mesmo com a Nuvemshop configurada.
+    process.env.CATALOGO_PROVEDOR = 'arquivo';
     process.env.PAGAMENTO_PROVEDOR = 'falso';
     process.env.PAINEL_TOKEN = 'token-e2e';
     const moduleFixture = await Test.createTestingModule({
@@ -59,6 +63,14 @@ describe('Chat (e2e)', () => {
       .overrideProvider(ModeloLinguagem)
       .useValue(modelo)
       // Modelo rápido: o classificador cai na regra; o resumo é este texto.
+      // Sem Ollama real: vetores fixos pelo tamanho do texto.
+      .overrideProvider(Embeddings)
+      .useValue({
+        modelo: 'falso-e2e',
+        documentos: (t: string[]) =>
+          Promise.resolve(t.map((x) => [x.length % 7, 1, 0])),
+        consulta: () => Promise.resolve([1, 0, 0]),
+      })
       .overrideProvider(MODELO_RAPIDO)
       .useValue({
         async *conversar() {
@@ -79,6 +91,7 @@ describe('Chat (e2e)', () => {
   });
 
   afterAll(async () => {
+    await pool.query(`DELETE FROM produto_embeddings WHERE modelo = 'falso-e2e'`);
     if (conversas.length) {
       await pool.query('DELETE FROM pedidos WHERE conversa_id = ANY($1)', [
         conversas,
@@ -398,6 +411,46 @@ describe('Chat (e2e)', () => {
       [conversaId],
     );
     expect(rows).toEqual([{ estado: 'bot' }]);
+  });
+
+  it('pgvector: salva, troca pelo hash e ordena pelo cosseno', async () => {
+    const repo = app.get(GuardaEmbeddings);
+    const fonte = `e2e-${randomUUID()}`;
+    try {
+      await repo.salvar(fonte, 'm', [
+        { produtoId: 'a', hash: 'h1', vetor: [1, 0, 0] },
+        { produtoId: 'b', hash: 'h1', vetor: [0.6, 0.8, 0] },
+        { produtoId: 'c', hash: 'h1', vetor: [0, 0, 1] },
+      ]);
+      await repo.salvar(fonte, 'm', [
+        { produtoId: 'c', hash: 'h2', vetor: [0, 1, 0] },
+      ]);
+
+      expect(await repo.hashes(fonte, 'm')).toEqual(
+        new Map([
+          ['a', 'h1'],
+          ['b', 'h1'],
+          ['c', 'h2'],
+        ]),
+      );
+      const r = await repo.semelhantes(
+        fonte,
+        'm',
+        [1, 0, 0],
+        ['a', 'b', 'c'],
+        2,
+      );
+      expect(r.map((x) => x.produtoId)).toEqual(['a', 'b']);
+      expect(r[0].similaridade).toBeCloseTo(1);
+      expect(r[1].similaridade).toBeCloseTo(0.6);
+      expect(await repo.semelhantes(fonte, 'm', [1, 0, 0], ['c'], 5)).toEqual([
+        { produtoId: 'c', similaridade: 0 },
+      ]);
+    } finally {
+      await pool.query('DELETE FROM produto_embeddings WHERE fonte = $1', [
+        fonte,
+      ]);
+    }
   });
 
   it('limpeza LGPD apaga só conversas paradas há mais de 90 dias, com tudo junto', async () => {
