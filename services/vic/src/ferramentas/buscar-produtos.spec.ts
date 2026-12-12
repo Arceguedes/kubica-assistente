@@ -120,4 +120,36 @@ describe('buscar_produtos', () => {
       ErroFerramenta,
     );
   });
+
+  it('promoção aparece como "de R$ X por R$ Y"; sem promoção, só o preço', async () => {
+    const promo: Produto = {
+      id: 'promo',
+      nome: 'Promo',
+      variacoes: [
+        {
+          id: 'p1',
+          nome: 'Azul',
+          precoCentavos: 2990,
+          precoOriginalCentavos: 3990,
+          estoque: 3,
+        },
+        {
+          id: 'p2',
+          nome: 'Rosa',
+          precoCentavos: 3990,
+          precoOriginalCentavos: 3990,
+          estoque: 3,
+        },
+      ],
+    };
+    const f = criarBuscarProdutos(new CatalogoFixo([promo]), eventos);
+
+    const { produtos } = JSON.parse(
+      await f.executar({ busca: 'promo' }, { conversaId: 'c1' }),
+    );
+
+    expect(
+      produtos[0].variacoes.map((v: { preco: string }) => v.preco),
+    ).toEqual(['de R$ 39,90 por R$ 29,90', 'R$ 39,90']);
+  });
 });

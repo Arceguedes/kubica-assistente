@@ -35,7 +35,7 @@ const BASE = {
 };
 
 describe('PedidosService.preparar', () => {
-  it('preço do catálogo, frete da tabela, tudo em centavos', async () => {
+  it('preço do catálogo (o promocional, se houver), frete da tabela, tudo em centavos', async () => {
     const { repo, service } = montar();
 
     const p = await service.preparar({

@@ -1,5 +1,9 @@
 import type { BuscaCatalogo } from '../catalogo/busca/busca-catalogo.js';
-import { disponivel, type Produto } from '../catalogo/catalogo.js';
+import {
+  disponivel,
+  type Produto,
+  type Variacao,
+} from '../catalogo/catalogo.js';
 import { formatarReais } from '../catalogo/dinheiro.js';
 import type { EventosService } from '../eventos/eventos.service.js';
 import { ErroFerramenta, type FerramentaExecutavel } from './ferramenta.js';
@@ -97,9 +101,18 @@ function paraOpcoes(lista: Produto[]) {
       variacoes: p.variacoes.filter(disponivel).map((v) => ({
         id: v.id,
         nome: v.nome || 'única',
-        preco: formatarReais(v.precoCentavos),
+        preco: precoParaMostrar(v),
       })),
     }))
     .filter((p) => p.variacoes.length > 0)
     .slice(0, MAX_OPCOES);
+}
+
+/** "R$ 39,90" ou, em promoção, "de R$ 39,90 por R$ 29,90" (montado pelo código). */
+export function precoParaMostrar(v: Variacao): string {
+  const venda = formatarReais(v.precoCentavos);
+  return v.precoOriginalCentavos !== undefined &&
+    v.precoOriginalCentavos > v.precoCentavos
+    ? `de ${formatarReais(v.precoOriginalCentavos)} por ${venda}`
+    : venda;
 }

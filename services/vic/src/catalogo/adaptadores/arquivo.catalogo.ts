@@ -36,6 +36,13 @@ export class ArquivoCatalogo extends Catalogo {
         ...p,
         tags: p.tags ?? [],
         categorias: p.categorias ?? [],
+        // Preço cheio só vale se for maior que o de venda (promoção).
+        variacoes: p.variacoes.map(({ precoOriginalCentavos, ...v }) =>
+          precoOriginalCentavos !== undefined &&
+          precoOriginalCentavos > v.precoCentavos
+            ? { ...v, precoOriginalCentavos }
+            : v,
+        ),
       })),
     );
     return this.produtos;

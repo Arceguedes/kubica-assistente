@@ -24,4 +24,14 @@ describe('ArquivoCatalogo (data/catalogo.json)', () => {
       expect(Number.isInteger(v.precoCentavos)).toBe(true);
     }
   });
+
+  it('preço cheio do arquivo só vale quando é maior que o de venda', async () => {
+    const p = await catalogo.obter('fidget-cubo');
+    expect(p?.variacoes.find((v) => v.id === 'fidget-cubo-azul')).toMatchObject(
+      {
+        precoCentavos: 3990,
+        precoOriginalCentavos: 4990,
+      },
+    );
+  });
 });

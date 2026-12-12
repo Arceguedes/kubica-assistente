@@ -1,5 +1,5 @@
 {
-  "_leia_me": "CATÁLOGO DE EXEMPLO para a demo (CATALOGO_PROVEDOR=arquivo). Troque pelos produtos, preços e estoques reais da Kubica, ou use CATALOGO_PROVEDOR=nuvemshop. Preço em centavos inteiros; estoque null = sem controle (sempre disponível).",
+  "_leia_me": "CATÁLOGO DE EXEMPLO para a demo (CATALOGO_PROVEDOR=arquivo). Troque pelos produtos, preços e estoques reais da Kubica, ou use CATALOGO_PROVEDOR=nuvemshop. Preço em centavos inteiros (precoCentavos é o de venda; precoOriginalCentavos, opcional, é o preço cheio de uma promoção); estoque null = sem controle (sempre disponível).",
   "produtos": [
     {
       "id": "chaveiro-pikachu",
@@ -65,7 +65,8 @@
           "id": "fidget-cubo-azul",
           "nome": "Azul",
           "precoCentavos": 3990,
-          "estoque": 8
+          "estoque": 8,
+          "precoOriginalCentavos": 4990
         },
         {
           "id": "fidget-cubo-preto",
