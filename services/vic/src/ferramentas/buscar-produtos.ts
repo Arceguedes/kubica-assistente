@@ -1,5 +1,5 @@
 import type { BuscaCatalogo } from '../catalogo/busca/busca-catalogo.js';
-import { disponivel } from '../catalogo/catalogo.js';
+import { disponivel, type Produto } from '../catalogo/catalogo.js';
 import { formatarReais } from '../catalogo/dinheiro.js';
 import type { EventosService } from '../eventos/eventos.service.js';
 import { ErroFerramenta, type FerramentaExecutavel } from './ferramenta.js';
@@ -22,7 +22,7 @@ export function criarBuscarProdutos(
         'Busca produtos prontos no catálogo da Kubica. Devolve até 3 opções com as variações ' +
         'disponíveis e o preço de cada uma. Use depois de entender o que a cliente quer ' +
         '(para quem é ou para que vai usar; tema ou cor). Mostre só o que a ferramenta devolver, ' +
-        'com o preço exatamente como veio.',
+        'com o preço exatamente como veio. Sem resultado, ela devolve até 3 alternativas em estoque.',
       parametros: {
         type: 'object',
         properties: {
@@ -50,35 +50,56 @@ export function criarBuscarProdutos(
         termo,
         MAX_OPCOES * 3,
       );
-      const produtos = encontrados
-        .map((p) => ({
-          id: p.id,
-          nome: p.nome,
-          variacoes: p.variacoes.filter(disponivel).map((v) => ({
-            id: v.id,
-            nome: v.nome || 'única',
-            preco: formatarReais(v.precoCentavos),
-          })),
-        }))
-        .filter((p) => p.variacoes.length > 0)
-        .slice(0, MAX_OPCOES);
+      const produtos = paraOpcoes(encontrados);
+      if (produtos.length > 0) {
+        await registrar(contexto?.conversaId, produtos, false);
+        return JSON.stringify({ produtos });
+      }
 
-      if (contexto && produtos.length > 0) {
+      // Busca vazia nunca encerra a venda: oferece o que tem em estoque.
+      const alternativas = paraOpcoes(await busca.alternativas(MAX_OPCOES * 3));
+      await registrar(contexto?.conversaId, alternativas, true);
+      return JSON.stringify({
+        produtos: [],
+        aviso: `nenhum produto para "${termo}"`,
+        alternativas,
+        instrucao: alternativas.length
+          ? 'Diga em 1 frase que não há produto para esse termo e ofereça estas alternativas em estoque, ' +
+            'com nome, variações e preço exatamente como vieram. Não pergunte outro tema antes de oferecer.'
+          : 'Não há produto em estoque agora. Diga isso em 1 frase e ofereça chamar a equipe. Não invente produto.',
+      });
+
+      async function registrar(
+        conversaId: string | undefined,
+        lista: { id: string }[],
+        alternativa: boolean,
+      ) {
+        if (!conversaId || lista.length === 0) return;
         await eventos.registrar({
-          conversaId: contexto.conversaId,
+          conversaId,
           tipo: 'opcoes_mostradas',
-          dados: { produtos: produtos.map((p) => p.id) },
+          dados: {
+            produtos: lista.map((p) => p.id),
+            ...(alternativa ? { alternativas: true } : {}),
+          },
         });
       }
-      return JSON.stringify(
-        produtos.length > 0
-          ? { produtos }
-          : {
-              produtos: [],
-              aviso:
-                'Nada disponível com essa busca. Pergunte outro tema ou cor; não invente produto.',
-            },
-      );
     },
   };
+}
+
+/** Até 3 produtos com variações disponíveis e preço formatado pelo código. */
+function paraOpcoes(lista: Produto[]) {
+  return lista
+    .map((p) => ({
+      id: p.id,
+      nome: p.nome,
+      variacoes: p.variacoes.filter(disponivel).map((v) => ({
+        id: v.id,
+        nome: v.nome || 'única',
+        preco: formatarReais(v.precoCentavos),
+      })),
+    }))
+    .filter((p) => p.variacoes.length > 0)
+    .slice(0, MAX_OPCOES);
 }

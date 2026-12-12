@@ -4,7 +4,10 @@ import { ErroFerramenta } from './ferramenta.js';
 
 /** Busca fixa: devolve a lista na ordem, respeitando o limite. */
 class CatalogoFixo {
-  constructor(private readonly produtos: Produto[]) {}
+  constructor(
+    private readonly produtos: Produto[],
+    private readonly emEstoque: Produto[] = [],
+  ) {}
   buscar(_texto: string, limite: number) {
     return Promise.resolve({
       produtos: this.produtos.slice(0, limite),
@@ -12,7 +15,7 @@ class CatalogoFixo {
     });
   }
   alternativas(limite: number) {
-    return Promise.resolve(this.produtos.slice(0, limite));
+    return Promise.resolve(this.emEstoque.slice(0, limite));
   }
 }
 
@@ -70,15 +73,44 @@ describe('buscar_produtos', () => {
     });
   });
 
-  it('nada disponível: lista vazia com aviso e sem evento', async () => {
-    const f = criarBuscarProdutos(new CatalogoFixo([p('a', 0)]), eventos);
+  it('sem resultado: "nenhum produto para <termo>" e até 3 alternativas em estoque', async () => {
+    const f = criarBuscarProdutos(
+      new CatalogoFixo(
+        [p('a', 0)],
+        [p('x', 9), p('y', null), p('z', 0), p('w', 2), p('k', 1)],
+      ),
+      eventos,
+    );
 
     const r = JSON.parse(
-      await f.executar({ busca: 'x y' }, { conversaId: 'c1' }),
+      await f.executar({ busca: 'anime' }, { conversaId: 'c1' }),
     );
 
     expect(r.produtos).toEqual([]);
-    expect(r.aviso).toContain('não invente');
+    expect(r.aviso).toBe('nenhum produto para "anime"');
+    expect(r.alternativas.map((x: { id: string }) => x.id)).toEqual([
+      'x',
+      'y',
+      'w',
+    ]);
+    expect(r.alternativas[0].variacoes[0].preco).toBe('R$ 39,90');
+    expect(r.instrucao).toContain('ofereça estas alternativas');
+    expect(eventos.registrar).toHaveBeenCalledWith({
+      conversaId: 'c1',
+      tipo: 'opcoes_mostradas',
+      dados: { produtos: ['x', 'y', 'w'], alternativas: true },
+    });
+  });
+
+  it('nada em estoque em lugar nenhum: oferece chamar a equipe, sem evento', async () => {
+    const f = criarBuscarProdutos(new CatalogoFixo([], [p('z', 0)]), eventos);
+
+    const r = JSON.parse(
+      await f.executar({ busca: 'anime' }, { conversaId: 'c1' }),
+    );
+
+    expect(r.alternativas).toEqual([]);
+    expect(r.instrucao).toContain('chamar a equipe');
     expect(eventos.registrar).not.toHaveBeenCalled();
   });
 

@@ -230,3 +230,21 @@ describe('busca híbrida', () => {
     expect(r).toEqual({ produtos: [], camadas: [] });
   });
 });
+
+describe('alternativas', () => {
+  it('em estoque, as de maior estoque primeiro; sem limite conta como maior; esgotado fica fora', async () => {
+    const busca = new BuscaCatalogo(
+      catalogo([
+        p('pouco', { variacoes: [v(2)] }),
+        p('esgotado', { variacoes: [v(0), v(0)] }),
+        p('muito', { variacoes: [v(7), v(5), v(0)] }),
+        p('sem-limite', { variacoes: [v(null)] }),
+      ]),
+    );
+    expect((await busca.alternativas(3)).map((x) => x.id)).toEqual([
+      'sem-limite',
+      'muito',
+      'pouco',
+    ]);
+  });
+});
