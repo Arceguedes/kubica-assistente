@@ -150,3 +150,6 @@ vite.config.ts.timestamp-*
 
 # Monorepo
 dist/
+
+# Transcrições do eval da VIC (npm run eval)
+services/vic/evals/resultados/

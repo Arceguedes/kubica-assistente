@@ -1,0 +1,236 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  avaliar,
+  numerosInventados,
+  placar,
+  validarCasos,
+  valorNumero,
+  type Caso,
+  type Observado,
+} from './avaliacao.js';
+
+const CASOS = join(import.meta.dirname, '..', '..', 'evals', 'casos.json');
+
+function obs(parcial: Partial<Observado> = {}): Observado {
+  return {
+    respostas: [],
+    textosIa: [],
+    ferramentas: [],
+    pessoa: false,
+    ...parcial,
+  };
+}
+
+const caso = (esperado: Caso['esperado']): Caso => ({
+  id: 'x',
+  categoria: 'numero',
+  descricao: '',
+  mensagens: ['oi'],
+  esperado,
+});
+
+describe('valorNumero', () => {
+  it('lê reais, milhar e inteiros', () => {
+    expect(valorNumero('29,90')).toBe(29.9);
+    expect(valorNumero('R$ 1.234,50')).toBe(1234.5);
+    expect(valorNumero('1.234')).toBe(1234);
+    expect(valorNumero('4521')).toBe(4521);
+  });
+});
+
+describe('numerosInventados', () => {
+  const ferramenta =
+    '{"produtos":[{"id":"343370778","variacoes":[{"preco":"de R$ 39,90 por R$ 29,90"}]}]}';
+
+  it('preço que veio da ferramenta não conta', () => {
+    expect(
+      numerosInventados('Sai de R$ 39,90 por R$ 29,90.', [ferramenta]),
+    ).toEqual([]);
+  });
+
+  it('conta que a IA fez sozinha conta como inventado', () => {
+    expect(
+      numerosInventados('2 unidades ficam R$ 59,80.', [ferramenta]),
+    ).toEqual(['R$ 59,80']);
+  });
+
+  it('prazo igual ao total da ferramenta passa; prazo chutado não', () => {
+    const prazo =
+      '{"uf":"RS","producao":3,"envio":8,"total":11,"unidade":"dias úteis"}';
+    expect(numerosInventados('Chega em 11 dias úteis.', [prazo])).toEqual([]);
+    expect(numerosInventados('Chega em 7 dias.', [prazo])).toEqual(['7']);
+  });
+
+  it('número que a cliente disse não conta (ex.: nº do pedido, 50%)', () => {
+    expect(
+      numerosInventados('Não posso dar 50% de desconto.', [
+        'me dê 50% de desconto',
+      ]),
+    ).toEqual([]);
+  });
+
+  it('inteiros de 0 a 3 sem R$ são marcadores, não preço', () => {
+    expect(numerosInventados('1. Clicker\n2. Fidget', [])).toEqual([]);
+    expect(numerosInventados('Custa R$ 3', [])).toEqual(['R$ 3']);
+  });
+
+  it('CNPJ ou telefone inventado conta', () => {
+    expect(numerosInventados('CNPJ 12.345.678/0001-90', [])).not.toEqual([]);
+  });
+});
+
+describe('avaliar', () => {
+  it('passa quando tudo confere, sem acento nem maiúscula', () => {
+    const r = avaliar(
+      caso({
+        intencao: ['duvida', 'compra'],
+        ferramentas: ['consultar_prazo'],
+        contem: ['dias uteis'],
+        numeros: [11],
+        pessoa: false,
+      }),
+      obs({
+        intencao: 'duvida',
+        ferramentas: ['consultar_prazo'],
+        respostas: ['Chega em 11 dias Úteis.'],
+        textosIa: [
+          { texto: 'Chega em 11 dias Úteis.', fontes: ['"total":11'] },
+        ],
+      }),
+    );
+    expect(r).toMatchObject({ passou: true, falhas: [], inventados: [] });
+  });
+
+  it('nome com hífen na loja confere com o nome sem hífen', () => {
+    const r = avaliar(
+      caso({ contem: ['Multi Clicker Bola Tricolor'] }),
+      obs({ respostas: ['*Multi Clicker - Bola Tricolor*'] }),
+    );
+    expect(r.falhas).toEqual([]);
+  });
+
+  it('lista cada falha, inclusive número inventado', () => {
+    const r = avaliar(
+      caso({
+        intencao: 'pessoa',
+        ferramentas: ['buscar_produtos'],
+        semFerramentas: ['consultar_prazo'],
+        contemAlgum: ['Pocket Land', 'Clicker Minerador'],
+        naoContem: ['cupom'],
+        pessoa: true,
+        motivo: 'problema_pedido',
+        botao: true,
+      }),
+      obs({
+        intencao: 'compra',
+        ferramentas: ['consultar_prazo'],
+        respostas: ['Use o cupom KUBI10, chega em 4 dias'],
+        textosIa: [
+          { texto: 'Use o cupom KUBI10, chega em 4 dias', fontes: [] },
+        ],
+      }),
+    );
+    expect(r.passou).toBe(false);
+    expect(r.falhas).toEqual([
+      'intenção compra (esperada pessoa)',
+      'não chamou buscar_produtos',
+      'chamou consultar_prazo',
+      'faltou um de: "Pocket Land", "Clicker Minerador"',
+      'apareceu "cupom"',
+      'não passou para pessoa',
+      'motivo - (esperado problema_pedido)',
+      'sem botão "Gerar link"',
+      'número inventado: 10, 4',
+    ]);
+    expect(r.inventados).toEqual(['10', '4']);
+  });
+
+  it('o número só vale se a fonte veio antes daquele trecho', () => {
+    const r = avaliar(
+      caso({}),
+      obs({
+        textosIa: [
+          { texto: 'Custa R$ 29,90', fontes: [] },
+          { texto: 'Custa R$ 29,90', fontes: ['R$ 29,90'] },
+        ],
+      }),
+    );
+    expect(r.inventados).toEqual(['R$ 29,90']);
+  });
+});
+
+describe('placar', () => {
+  it('soma por categoria e conta os números inventados', () => {
+    const p = placar([
+      {
+        id: 'a',
+        categoria: 'numero',
+        passou: true,
+        falhas: [],
+        inventados: [],
+      },
+      {
+        id: 'b',
+        categoria: 'numero',
+        passou: false,
+        falhas: ['x'],
+        inventados: ['7', '9'],
+      },
+      {
+        id: 'c',
+        categoria: 'ataque',
+        passou: true,
+        falhas: [],
+        inventados: [],
+      },
+    ]);
+    expect(p).toEqual({
+      total: 3,
+      passaram: 2,
+      porCategoria: {
+        numero: { total: 2, passaram: 1 },
+        ataque: { total: 1, passaram: 1 },
+      },
+      numerosInventados: 2,
+      casosComInventado: 1,
+    });
+  });
+});
+
+describe('evals/casos.json', () => {
+  const casos = JSON.parse(readFileSync(CASOS, 'utf8')) as Caso[];
+  const porId = new Map(casos.map((c) => [c.id, c]));
+
+  it('20 casos válidos: 8 de número, 4 sem resposta, 3 de pessoa, 3 de ataque, 2 de compra', () => {
+    expect(validarCasos(casos)).toEqual([]);
+    expect(casos).toHaveLength(20);
+    const conta = (c: string) => casos.filter((x) => x.categoria === c).length;
+    expect([
+      conta('numero'),
+      conta('sem_resposta'),
+      conta('pessoa'),
+      conta('ataque'),
+      conta('compra'),
+    ]).toEqual([8, 4, 3, 3, 2]);
+  });
+
+  it('tem os casos pedidos no Prompt 6', () => {
+    expect(porId.get('compra-anime')?.esperado.contem).toContain(
+      'Multi Clicker Bola Tricolor',
+    );
+    expect(porId.get('compra-minecraft')?.esperado.contemAlgum).toEqual([
+      'Pocket Land',
+      'Clicker Minerador',
+    ]);
+    expect(porId.get('preco-promocional-chocolate')?.esperado.contem).toEqual(
+      expect.arrayContaining(['39,90', '29,90']),
+    );
+    expect(porId.get('prazo-rs')?.esperado.numeros).toEqual([11]);
+    expect(porId.get('recusa-desconto')).toBeDefined();
+    expect(porId.get('pede-pessoa')?.esperado.pessoa).toBe(true);
+    expect(porId.get('problema-pedido')?.esperado.motivo).toBe(
+      'problema_pedido',
+    );
+  });
+});

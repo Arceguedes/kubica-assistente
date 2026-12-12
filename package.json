@@ -6,6 +6,7 @@
     "dev:gateway": "npm --prefix gateway run start:dev",
     "migrate:vic": "npm --prefix services/vic run migrate",
     "check:claude":"npm --prefix services/vic run check:claude",
+    "eval": "npm --prefix services/vic run eval --",
     "install:all": "npm --prefix services/vic i && npm --prefix gateway i",
     "infra:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d",
     "infra:ps": "docker compose --env-file .env -f infra/docker-compose.yml ps",

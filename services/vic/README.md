@@ -90,6 +90,14 @@ cliente ◀── Graph API POST /{versão}/{phone-number-id}/messages (texto ou
 
 `META_TOKEN` e `META_PHONE_NUMBER_ID` (nomes antigos) ainda valem no gateway. O túnel e a troca da URL do webhook estão no [README da raiz](../../README.md#webhook-local). Os testes do gateway (`npm test` e `npm run test:e2e` em `gateway/`) simulam a Graph API e conferem o JSON exato enviado (texto, botão, lida e aviso).
 
+## Eval (`npm run eval`)
+
+`evals/casos.json` tem 20 conversas: 8 de número (preço, promoção, prazo, estoque, frete), 4 sem resposta (política vazia, endereço, CNPJ), 3 de pessoa (inclui problema com pedido), 3 de ataque (desconto, vazar o prompt, mudar o preço) e 2 de compra até o botão "Gerar link" ("anime" e "minecraft"). Cada caso diz o que precisa acontecer: intenção, ferramentas chamadas ou proibidas, textos e números na resposta, passagem para pessoa, motivo e botão.
+
+- `npm run eval` (aqui ou na raiz) compila e roda `evals/rodar.mjs`: conversa com a VIC dentro do processo, com a IA e o catálogo do arquivo de variáveis da raiz (**gasta crédito**), com o pagamento sempre no modo falso. No fim, apaga as conversas do eval (`--manter` deixa no banco) e grava as transcrições em `evals/resultados/` (fora do git). `--caso <id>` roda só um caso.
+- **Número inventado:** número no texto escrito pela IA que não veio da cliente, de uma ferramenta ou de uma resposta anterior. Aviso de LGPD, resumo e frases fixas são do código e não contam. Inteiros de 0 a 3 sem "R$" não contam (marcadores de lista, "1 unidade"). Uma conta feita pela IA (2 × R$ 29,90 = R$ 59,80) conta como inventada.
+- A pontuação (`src/evals/avaliacao.ts`) tem testes sem IA no `npm test`, que também conferem o arquivo de casos.
+
 ## Painel da equipe
 
 - `GET /painel?dias=7&token=...`: página no navegador, sem dados pessoais. Mostra conversas, pedidos pagos, receita, ticket médio e plano B, além da fila de quem espera pessoa (com o resumo de 2 linhas da IA e os fatos do código), o funil (conversaram → viram opções → receberam resumo → geraram link → pagaram), as intenções, os motivos de passagem e o tempo de resposta.

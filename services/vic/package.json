@@ -10,6 +10,7 @@
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "check:claude": "node scripts/check-claude.mjs",
+    "eval": "nest build && node evals/rodar.mjs",
     "migrate": "node scripts/migrate.mjs",
     "start": "nest start",
     "start:dev": "nest start --watch",
