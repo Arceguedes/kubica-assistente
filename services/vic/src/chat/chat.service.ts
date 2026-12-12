@@ -129,12 +129,10 @@ export function montarMensagens(
   const inicio = historico.findIndex((m) => m.papel === 'user');
   const util = inicio === -1 ? [] : historico.slice(inicio);
   return [
-    ...util.map(
-      (m): Mensagem => ({
-        papel: m.papel === 'user' ? 'usuario' : 'assistente',
-        partes: [{ tipo: 'texto', texto: m.texto }],
-      }),
-    ),
+    ...util.map((m): Mensagem => ({
+      papel: m.papel === 'user' ? 'usuario' : 'assistente',
+      partes: [{ tipo: 'texto', texto: m.texto }],
+    })),
     { papel: 'usuario', partes: [{ tipo: 'texto', texto: mensagem }] },
   ];
 }

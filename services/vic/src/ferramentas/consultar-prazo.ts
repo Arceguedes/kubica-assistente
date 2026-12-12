@@ -3,8 +3,32 @@ import { join } from 'node:path';
 import { ErroFerramenta, type FerramentaExecutavel } from './ferramenta.js';
 
 export const UFS = [
-  'AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT',
-  'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP',
+  'AC',
+  'AL',
+  'AM',
+  'AP',
+  'BA',
+  'CE',
+  'DF',
+  'ES',
+  'GO',
+  'MA',
+  'MG',
+  'MS',
+  'MT',
+  'PA',
+  'PB',
+  'PE',
+  'PI',
+  'PR',
+  'RJ',
+  'RN',
+  'RO',
+  'RR',
+  'RS',
+  'SC',
+  'SE',
+  'SP',
   'TO',
 ] as const;
 
@@ -47,7 +71,9 @@ export const consultarPrazo: FerramentaExecutavel = {
 
   async executar(argumentos) {
     const uf =
-      typeof argumentos.uf === 'string' ? argumentos.uf.trim().toUpperCase() : '';
+      typeof argumentos.uf === 'string'
+        ? argumentos.uf.trim().toUpperCase()
+        : '';
     const { producaoDiasUteis, envioDiasUteisPorUf } = await carregar();
     const envio = envioDiasUteisPorUf[uf];
     if (!(UFS as readonly string[]).includes(uf) || envio === undefined) {

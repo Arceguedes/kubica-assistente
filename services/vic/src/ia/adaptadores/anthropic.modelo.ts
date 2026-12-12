@@ -68,7 +68,11 @@ export class AnthropicModelo extends ModeloLinguagem {
     }
     // A resposta inteira volta igual na próxima rodada (inclui blocos de
     // raciocínio, que a API exige de volta sem alteração no laço de ferramenta).
-    yield { tipo: 'nativo', provedor: PROVEDOR_ANTHROPIC, dados: final.content };
+    yield {
+      tipo: 'nativo',
+      provedor: PROVEDOR_ANTHROPIC,
+      dados: final.content,
+    };
     yield {
       tipo: 'fim',
       motivo: paraMotivo(final.stop_reason),
