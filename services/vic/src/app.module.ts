@@ -1,17 +1,21 @@
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_PIPE } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ChatModule } from './chat/chat.module.js';
 import { rootEnvPath } from './config/env-path.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { LgpdModule } from './lgpd/lgpd.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: rootEnvPath() }),
+    ScheduleModule.forRoot(),
     DatabaseModule,
     ChatModule,
     HealthModule,
+    LgpdModule,
   ],
   providers: [
     // Global: vale para toda rota, inclusive nos testes e2e.

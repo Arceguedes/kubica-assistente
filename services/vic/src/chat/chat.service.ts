@@ -1,17 +1,26 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { ErroFerramenta } from '../ferramentas/ferramenta.js';
-import { RegistroFerramentas } from '../ferramentas/registro.js';
 import {
-  ModeloLinguagem,
-  type Mensagem,
-  type Parte,
-} from '../ia/modelo-linguagem.js';
-import { FRASE_EQUIPE, SYSTEM_PROMPT } from '../prompt.js';
+  ConversasRepository,
+  type Canal,
+} from '../conversas/conversas.repository.js';
+import { EventosService } from '../eventos/eventos.service.js';
+import { RegistroFerramentas } from '../ferramentas/registro.js';
+import { rodarLaco, type FimLaco } from '../ia/laco-ferramentas.js';
+import { ModeloLinguagem, type Mensagem } from '../ia/modelo-linguagem.js';
+import {
+  PessoaService,
+  type MotivoPassagem,
+} from '../pessoa/pessoa.service.js';
+import { AVISO_LGPD, FRASE_EQUIPE, SYSTEM_PROMPT } from '../prompt.js';
 import { ChatRepository, type MensagemSalva } from './chat.repository.js';
 
 export const MAX_TOKENS = 600;
-/** Rodadas de ferramenta por resposta. Passou disso, chama a equipe. */
-export const MAX_RODADAS_FERRAMENTA = 3;
+export { MAX_RODADAS_FERRAMENTA } from '../ia/laco-ferramentas.js';
+
+export interface OpcoesResposta {
+  canal?: Canal;
+  contato?: string;
+}
 
 @Injectable()
 export class ChatService {
@@ -22,103 +31,99 @@ export class ChatService {
     @Inject(ModeloLinguagem) private readonly modelo: ModeloLinguagem,
     @Inject(RegistroFerramentas)
     private readonly ferramentas: RegistroFerramentas,
+    private readonly conversas: ConversasRepository,
+    private readonly eventos: EventosService,
+    private readonly pessoa: PessoaService,
   ) {}
 
   /**
-   * Devolve a resposta da IA aos pedaços (streaming), com o laço de
-   * ferramenta. Só texto vai para a cliente e para o banco.
-   * Lê o histórico do banco a cada chamada e só grava pergunta e resposta
-   * quando a resposta termina inteira. Nada fica na memória do processo.
+   * Devolve a resposta aos pedaços (streaming). Regras que ficam no código:
+   * aviso de LGPD na 1ª resposta, bot pausado quando a conversa espera pessoa
+   * e plano B sem IA (falha, resposta vazia ou ferramenta demais → FRASE_EQUIPE
+   * e conversa passada para pessoa). Só texto vai para a cliente e o banco.
    */
   async *responder(
     conversaId: string,
     mensagem: string,
+    opcoes: OpcoesResposta = {},
   ): AsyncGenerator<string, void, void> {
-    const historico = await this.repo.ultimas(conversaId, 20);
-    const mensagens = montarMensagens(historico, mensagem);
-    const definicoes = this.ferramentas.definicoes();
+    const inicio = Date.now();
+    const conversa = await this.conversas.garantir(
+      conversaId,
+      opcoes.canal,
+      opcoes.contato,
+    );
+    await this.eventos.registrar({ conversaId, tipo: 'mensagem_recebida' });
+
+    if (conversa.estado === 'aguardando_pessoa') {
+      // Bot pausado: a mensagem fica guardada para a equipe e ninguém responde.
+      await this.repo.gravarMensagem(conversaId, mensagem);
+      return;
+    }
 
     let resposta = '';
-    for (let rodada = 0; ; rodada++) {
-      const partes: Parte[] = [];
-      let pediuFerramenta = false;
-
-      for await (const evento of this.modelo.conversar({
-        sistema: SYSTEM_PROMPT,
-        mensagens,
-        ferramentas: definicoes,
-        maxTokens: MAX_TOKENS,
-      })) {
-        if (evento.tipo === 'texto') {
-          resposta += evento.texto;
-          const ultima = partes.at(-1);
-          if (ultima?.tipo === 'texto') ultima.texto += evento.texto;
-          else partes.push({ tipo: 'texto', texto: evento.texto });
-          yield evento.texto;
-        } else if (evento.tipo === 'fim') {
-          pediuFerramenta = evento.motivo === 'ferramenta';
-        } else {
-          partes.push(evento);
-        }
-      }
-
-      const chamadas = partes.filter((p) => p.tipo === 'chamada_ferramenta');
-      if (!pediuFerramenta || chamadas.length === 0) break;
-
-      if (rodada >= MAX_RODADAS_FERRAMENTA) {
-        const frase = (resposta.trim() ? '\n\n' : '') + FRASE_EQUIPE;
-        resposta += frase;
-        yield frase;
-        break;
-      }
-
-      mensagens.push({ papel: 'assistente', partes });
-      const resultados: Parte[] = [];
-      for (const c of chamadas) resultados.push(await this.executar(c));
-      mensagens.push({ papel: 'usuario', partes: resultados });
+    if (!conversa.avisoLgpdEm) {
+      resposta = `${AVISO_LGPD}\n\n`;
+      yield resposta;
     }
 
-    if (!resposta.trim()) {
-      // Modelo não disse nada (recusa, limite...): não deixa a cliente no vácuo.
-      resposta = FRASE_EQUIPE;
-      yield FRASE_EQUIPE;
-    }
-    await this.repo.gravarTroca(conversaId, mensagem, resposta);
-  }
-
-  private async executar(
-    chamada: Extract<Parte, { tipo: 'chamada_ferramenta' }>,
-  ): Promise<Parte> {
-    const { id, nome, argumentos } = chamada;
-    // Só nome e argumentos (as ferramentas não recebem dados pessoais).
-    this.logger.log(`ferramenta ${nome} ${JSON.stringify(argumentos)}`);
-    const ferramenta = this.ferramentas.buscar(nome);
-    if (!ferramenta) {
-      return {
-        tipo: 'resultado_ferramenta',
-        id,
-        conteudo: `Ferramenta desconhecida: ${nome}`,
-        erro: true,
-      };
-    }
+    const historico = await this.repo.ultimas(conversaId, 20);
+    let textoIa = '';
+    let fim: FimLaco | 'falha_ia' = 'ok';
     try {
-      const conteudo = await ferramenta.executar(argumentos);
-      return { tipo: 'resultado_ferramenta', id, conteudo };
-    } catch (err) {
-      if (!(err instanceof ErroFerramenta)) {
-        this.logger.error(`ferramenta ${nome} falhou`, err as Error);
+      const laco = rodarLaco({
+        modelo: this.modelo,
+        sistema: SYSTEM_PROMPT,
+        mensagens: montarMensagens(historico, mensagem),
+        ferramentas: this.ferramentas,
+        maxTokens: MAX_TOKENS,
+        logger: this.logger,
+      });
+      for (;;) {
+        const passo = await laco.next();
+        if (passo.done) {
+          fim = passo.value;
+          break;
+        }
+        textoIa += passo.value;
+        yield passo.value;
       }
-      return {
-        tipo: 'resultado_ferramenta',
-        id,
-        conteudo:
-          err instanceof ErroFerramenta
-            ? err.message
-            : 'Erro interno ao consultar. Não invente a resposta.',
-        erro: true,
-      };
+    } catch (err) {
+      fim = 'falha_ia';
+      this.logger.error(
+        `IA falhou na conversa ${conversaId}: ${err instanceof Error ? err.message : 'erro'}`,
+      );
     }
+
+    const motivo = motivoPlanoB(fim, textoIa);
+    if (motivo && motivo !== 'ia_pediu_equipe') {
+      const frase = (textoIa.trim() ? '\n\n' : '') + FRASE_EQUIPE;
+      textoIa += frase;
+      yield frase;
+    }
+    resposta += textoIa;
+
+    await this.repo.gravarTroca(conversaId, mensagem, resposta);
+    if (!conversa.avisoLgpdEm) await this.conversas.marcarAvisoLgpd(conversaId);
+    if (motivo) await this.pessoa.passar(conversaId, motivo);
+    await this.eventos.registrar({
+      conversaId,
+      tipo: 'resposta_enviada',
+      duracaoMs: Date.now() - inicio,
+    });
   }
+}
+
+/** Quando a conversa vai para pessoa (undefined = segue com o bot). */
+export function motivoPlanoB(
+  fim: FimLaco | 'falha_ia',
+  textoIa: string,
+): MotivoPassagem | undefined {
+  if (fim === 'falha_ia') return 'falha_ia';
+  if (fim === 'limite_ferramentas') return 'limite_ferramentas';
+  if (!textoIa.trim()) return 'resposta_vazia';
+  if (textoIa.trim() === FRASE_EQUIPE) return 'ia_pediu_equipe';
+  return undefined;
 }
 
 /** A conversa tem que começar com uma mensagem da cliente. */

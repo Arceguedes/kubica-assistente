@@ -8,6 +8,7 @@ export interface MensagemSalva {
   texto: string;
 }
 
+/** Tabela mensagens: só o texto que a cliente mandou e o que ela recebeu. */
 @Injectable()
 export class ChatRepository {
   constructor(@Inject(PG_POOL) private readonly pool: pg.Pool) {}
@@ -17,7 +18,7 @@ export class ChatRepository {
     const { rows } = await this.pool.query<MensagemSalva>(
       `SELECT papel, texto FROM (
          SELECT papel, texto, criado_em, id
-           FROM vic_mensagens
+           FROM mensagens
           WHERE conversa_id = $1
           ORDER BY criado_em DESC, id DESC
           LIMIT $2
@@ -33,14 +34,15 @@ export class ChatRepository {
     conversaId: string,
     pergunta: string,
     resposta: string,
+    agente = 'vic',
   ): Promise<void> {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const sql =
-        'INSERT INTO vic_mensagens (conversa_id, papel, texto) VALUES ($1, $2, $3)';
-      await client.query(sql, [conversaId, 'user', pergunta]);
-      await client.query(sql, [conversaId, 'assistant', resposta]);
+        'INSERT INTO mensagens (conversa_id, papel, texto, agente) VALUES ($1, $2, $3, $4)';
+      await client.query(sql, [conversaId, 'user', pergunta, agente]);
+      await client.query(sql, [conversaId, 'assistant', resposta, agente]);
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
@@ -48,5 +50,17 @@ export class ChatRepository {
     } finally {
       client.release();
     }
+  }
+
+  /** Mensagem da cliente sem resposta do bot (conversa pausada para pessoa). */
+  async gravarMensagem(
+    conversaId: string,
+    texto: string,
+    agente = 'vic',
+  ): Promise<void> {
+    await this.pool.query(
+      'INSERT INTO mensagens (conversa_id, papel, texto, agente) VALUES ($1, $2, $3, $4)',
+      [conversaId, 'user', texto, agente],
+    );
   }
 }

@@ -81,3 +81,4 @@ Faça agora as etapas 0 a 3, uma por vez. Ao fim de cada uma: testes, commit, pu
 ### Etapas
 
 - **Etapa 0** (merge do feat/vic-ia-porta e do feat/gateway-webhook na main + push): deu certo; lint, typecheck e testes passaram na VIC (29) e no gateway (2), sem conflito.
+- **Etapa 1** (conversas, eventos, LGPD e plano B): deu certo; `vic_mensagens` virou `mensagens`, aviso de LGPD e plano B ficam no código, job de 90 dias; 39 unitários + 6 e2e com Postgres, sem crédito. `@nestjs/schedule` 12.0.4 conferido pelos tipos instalados (`@Cron` com `timeZone`).

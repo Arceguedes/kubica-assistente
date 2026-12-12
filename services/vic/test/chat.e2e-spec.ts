@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
@@ -8,36 +8,74 @@ import type { App } from 'supertest/types.js';
 import type pg from 'pg';
 import { AppModule } from './../src/app.module.js';
 import { PG_POOL } from './../src/database/database.module.js';
+import {
+  FalsoModelo,
+  textoSimples,
+  type Rodada,
+} from './../src/ia/adaptadores/falso.modelo.js';
+import {
+  ModeloLinguagem,
+  type Evento,
+  type PedidoConversa,
+} from './../src/ia/modelo-linguagem.js';
+import { LimpezaService } from './../src/lgpd/limpeza.service.js';
+import { AVISO_LGPD, FRASE_EQUIPE } from './../src/prompt.js';
 
-// Precisa do Postgres do compose no ar (npm run infra:up) e da VIC_ANTHROPIC_API_KEY.
+/** Modelo falso que cada teste reprograma (sem crédito). */
+class ModeloDeTeste extends ModeloLinguagem {
+  atual = new FalsoModelo();
+  roteiro(...rodadas: Rodada[]) {
+    this.atual = new FalsoModelo(rodadas);
+  }
+  conversar(pedido: PedidoConversa): AsyncIterable<Evento> {
+    return this.atual.conversar(pedido);
+  }
+}
+
+// Precisa do Postgres do compose no ar (npm run infra:up). Não usa a IA real.
 describe('Chat (e2e)', () => {
   let app: INestApplication<App>;
   let pool: pg.Pool;
+  const modelo = new ModeloDeTeste();
   const conversas: string[] = [];
 
+  async function conversar(conversaId: string, mensagem: string) {
+    return request(app.getHttpServer())
+      .post('/chat')
+      .send({ conversaId, mensagem })
+      .expect(200);
+  }
+
   beforeAll(async () => {
+    process.env.IA_PROVEDOR = 'falso';
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(ModeloLinguagem)
+      .useValue(modelo)
+      .compile();
     app = moduleFixture.createNestApplication();
     await app.init();
 
     pool = app.get<pg.Pool>(PG_POOL);
-    const sql = readFileSync(
-      join(import.meta.dirname, '..', 'migrations', '001_vic_mensagens.sql'),
-      'utf8',
-    );
-    await pool.query(sql);
+    const pasta = join(import.meta.dirname, '..', 'migrations');
+    for (const arquivo of readdirSync(pasta).sort()) {
+      await pool.query(readFileSync(join(pasta, arquivo), 'utf8'));
+    }
   });
 
   afterAll(async () => {
     if (conversas.length) {
-      await pool.query('DELETE FROM vic_mensagens WHERE conversa_id = ANY($1)', [
-        conversas,
-      ]);
+      await pool.query('DELETE FROM conversas WHERE id = ANY($1)', [conversas]);
     }
     await app.close();
   });
+
+  function nova(): string {
+    const id = randomUUID();
+    conversas.push(id);
+    return id;
+  }
 
   it('GET /health confere o Postgres', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
@@ -63,31 +101,110 @@ describe('Chat (e2e)', () => {
       .expect(400);
   });
 
-  it('lembra o nome da pessoa entre duas mensagens', async () => {
-    const conversaId = randomUUID();
-    conversas.push(conversaId);
+  it('aviso de LGPD só na 1ª resposta; histórico e eventos no banco', async () => {
+    const conversaId = nova();
+    modelo.roteiro(textoSimples('Prazer, Ana!'), (pedido) =>
+      // Prova que o histórico chegou ao modelo.
+      textoSimples(
+        `Seu nome está aqui: ${JSON.stringify(pedido.mensagens).includes('Ana')}`,
+      ),
+    );
 
-    await request(app.getHttpServer())
-      .post('/chat')
-      .send({ conversaId, mensagem: 'meu nome é Ana' })
-      .expect(200);
+    const r1 = await conversar(conversaId, 'meu nome é Ana');
+    const r2 = await conversar(conversaId, 'qual é meu nome?');
 
-    const res = await request(app.getHttpServer())
-      .post('/chat')
-      .send({ conversaId, mensagem: 'qual é meu nome?' })
-      .expect(200);
+    expect(r1.text).toBe(`${AVISO_LGPD}\n\nPrazer, Ana!`);
+    expect(r2.text).toBe('Seu nome está aqui: true');
 
-    expect(res.text).toContain('Ana');
-
-    const { rows } = await pool.query(
-      'SELECT papel FROM vic_mensagens WHERE conversa_id = $1 ORDER BY criado_em, id',
+    const { rows: msgs } = await pool.query(
+      'SELECT papel, agente FROM mensagens WHERE conversa_id = $1 ORDER BY criado_em, id',
       [conversaId],
     );
-    expect(rows.map((r) => r.papel)).toEqual([
+    expect(msgs.map((r) => r.papel)).toEqual([
       'user',
       'assistant',
       'user',
       'assistant',
     ]);
-  }, 90_000);
+    expect(msgs.every((r) => r.agente === 'vic')).toBe(true);
+
+    const { rows: evs } = await pool.query(
+      'SELECT tipo, duracao_ms FROM eventos WHERE conversa_id = $1 ORDER BY id',
+      [conversaId],
+    );
+    expect(evs.map((e) => e.tipo)).toEqual([
+      'mensagem_recebida',
+      'resposta_enviada',
+      'mensagem_recebida',
+      'resposta_enviada',
+    ]);
+    expect(evs[1].duracao_ms).toBeGreaterThanOrEqual(0);
+  });
+
+  it('IA falhou: FRASE_EQUIPE, conversa aguardando pessoa e bot calado depois', async () => {
+    const conversaId = nova();
+    modelo.roteiro(() => {
+      throw new Error('IA fora do ar');
+    });
+
+    const r1 = await conversar(conversaId, 'oi');
+    expect(r1.text).toBe(`${AVISO_LGPD}\n\n${FRASE_EQUIPE}`);
+
+    const { rows } = await pool.query(
+      `SELECT c.estado, p.motivo FROM conversas c
+         JOIN passagens_pessoa p ON p.conversa_id = c.id WHERE c.id = $1`,
+      [conversaId],
+    );
+    expect(rows).toEqual([{ estado: 'aguardando_pessoa', motivo: 'falha_ia' }]);
+
+    modelo.roteiro(textoSimples('não devia aparecer'));
+    const r2 = await conversar(conversaId, 'alguém aí?');
+    expect(r2.text).toBe('');
+    const { rows: ultima } = await pool.query(
+      `SELECT papel, texto FROM mensagens WHERE conversa_id = $1 ORDER BY id DESC LIMIT 1`,
+      [conversaId],
+    );
+    expect(ultima).toEqual([{ papel: 'user', texto: 'alguém aí?' }]);
+  });
+
+  it('limpeza LGPD apaga só conversas paradas há mais de 90 dias, com tudo junto', async () => {
+    const antiga = nova();
+    const recente = nova();
+    for (const [id, dias] of [
+      [antiga, 91],
+      [recente, 89],
+    ] as const) {
+      await pool.query(
+        `INSERT INTO conversas (id, ultima_mensagem_em) VALUES ($1, now() - make_interval(days => $2))`,
+        [id, dias],
+      );
+      await pool.query(
+        `INSERT INTO mensagens (conversa_id, papel, texto) VALUES ($1, 'user', 'oi')`,
+        [id],
+      );
+      await pool.query(
+        `INSERT INTO eventos (conversa_id, tipo) VALUES ($1, 'mensagem_recebida')`,
+        [id],
+      );
+      await pool.query(
+        `INSERT INTO passagens_pessoa (conversa_id, motivo) VALUES ($1, 'pessoa')`,
+        [id],
+      );
+    }
+
+    await app.get(LimpezaService).apagarAntigas();
+
+    for (const tabela of ['mensagens', 'eventos', 'passagens_pessoa']) {
+      const { rows } = await pool.query(
+        `SELECT conversa_id FROM ${tabela} WHERE conversa_id = ANY($1)`,
+        [[antiga, recente]],
+      );
+      expect(rows.map((r) => r.conversa_id)).toEqual([recente]);
+    }
+    const { rowCount } = await pool.query(
+      'SELECT 1 FROM conversas WHERE id = $1',
+      [antiga],
+    );
+    expect(rowCount).toBe(0);
+  });
 });
