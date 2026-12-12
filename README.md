@@ -21,13 +21,13 @@ npm run dev:vic               # http://localhost:3001
 
 ## Webhook local
 
-O gateway recebe o webhook do WhatsApp em `/webhook/whatsapp` (GET para a verificação da Meta, POST para os eventos, com a assinatura `X-Hub-Signature-256` conferida). Por enquanto ele só registra as mensagens e os status no log.
+O gateway recebe o webhook do WhatsApp em `/webhook/whatsapp` (GET para a verificação da Meta, POST para os eventos, com a assinatura `X-Hub-Signature-256` conferida), passa as mensagens para a VIC e responde pela Graph API. O fluxo completo e as variáveis estão na seção "WhatsApp" do [README da VIC](services/vic/README.md#whatsapp).
 
-Pré-requisitos: [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) instalado e, no `.env`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN`, `WHATSAPP_WABA_ID` e `WHATSAPP_API_VERSION` preenchidos.
+Pré-requisitos: [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) instalado e, no `.env`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_API_VERSION` e `CANAL_TOKEN` preenchidos.
 
 Em três terminais, nesta ordem:
 
-1. `npm run dev:gateway`: sobe o gateway em http://localhost:3000.
+1. `npm run dev:gateway` e `npm run dev:vic`: sobem o gateway (3000) e a VIC (3001).
 2. `npm run tunnel`: abre um túnel do Cloudflare e mostra uma URL `https://<algo>.trycloudflare.com`.
 3. `npm run meta:url -- https://<algo>.trycloudflare.com`: aponta o webhook do WABA para `<url>/webhook/whatsapp` e mostra a inscrição atual.
 

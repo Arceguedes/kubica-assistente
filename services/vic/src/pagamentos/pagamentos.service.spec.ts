@@ -54,6 +54,7 @@ function montar(pedido: Pedido = PEDIDO, provedor = new FalsoPagamento()) {
   const eventos = { registrar: vi.fn().mockResolvedValue(undefined) };
   const pessoa = { passar: vi.fn().mockResolvedValue(undefined) };
   const chat = { gravarDoBot: vi.fn().mockResolvedValue(undefined) };
+  const aviso = { avisar: vi.fn().mockResolvedValue(true) };
   const service = new PagamentosService(
     repo as unknown as PagamentosRepository,
     pedidos as unknown as PedidosRepository,
@@ -61,8 +62,9 @@ function montar(pedido: Pedido = PEDIDO, provedor = new FalsoPagamento()) {
     eventos,
     pessoa,
     chat,
+    aviso,
   );
-  return { service, repo, pedidos, eventos, pessoa, chat, provedor };
+  return { service, repo, pedidos, eventos, pessoa, chat, aviso, provedor };
 }
 
 describe('PagamentosService', () => {
@@ -113,11 +115,18 @@ describe('PagamentosService', () => {
   });
 
   it('pago → pedido pago, evento, mensagem e só então confirmar no provedor', async () => {
-    const { service, pedidos, eventos, chat, provedor } = montar();
+    const { service, pedidos, eventos, chat, aviso, provedor } = montar();
     const { pagamentoId } = await service.gerarLink(PEDIDO.id);
 
     const p = await service.registrarPago(pagamentoId);
     await service.registrarPago(pagamentoId); // aviso repetido
+
+    // A cliente recebe o aviso de pago uma vez só (no WhatsApp, pelo gateway).
+    expect(aviso.avisar).toHaveBeenCalledTimes(1);
+    expect(aviso.avisar).toHaveBeenCalledWith(
+      'c1',
+      'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
+    );
 
     expect(p.estado).toBe('confirmado');
     expect(pedidos.mudarEstado).toHaveBeenCalledWith(PEDIDO.id, 'pago');

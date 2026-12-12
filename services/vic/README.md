@@ -13,6 +13,7 @@ não conhece nenhum SDK. Um teste de arquitetura garante isso.
 | `CATALOGO_PROVEDOR` | `arquivo` | `arquivo` (`data/catalogo.json`, exemplo) ou `nuvemshop` |
 | `PAGAMENTO_PROVEDOR` | `falso` | `falso` (loja pausada, pago simulado) ou `nuvemshop-rascunho` (exige `CATALOGO_PROVEDOR=nuvemshop`) |
 | `NUVEMSHOP_LOJA_ID`, `NUVEMSHOP_TOKEN`, `NUVEMSHOP_USER_AGENT` | - | Só com o catálogo ou o pagamento da Nuvemshop |
+| `CANAL_TOKEN`, `GATEWAY_URL` | - | Canal WhatsApp: senha entre gateway e VIC e endereço do gateway (padrão `http://127.0.0.1:3000`); veja "WhatsApp" |
 | `PAINEL_TOKEN` | - | Senha do painel (`?token=` ou `Authorization: Bearer`); vazio = aberto, só local |
 | `VIC_ANTHROPIC_API_KEY` | - | Chave da VIC (só com `IA_PROVEDOR=anthropic`) |
 
@@ -51,11 +52,43 @@ A regra fica em `disponivel()` (`src/catalogo/catalogo.ts`) e vale para a busca,
 
 ## Do pedido ao pago
 
-1. A VIC pede só nome, sobrenome, e-mail e UF (uma pergunta por mensagem) e chama `preparar_pedido`.
+1. A VIC pede só o nome completo, o e-mail e a UF (uma pergunta por mensagem; o código separa nome e sobrenome e, com uma palavra só, pergunta o sobrenome) e chama `preparar_pedido`.
 2. O código confere preço e estoque no catálogo, pega o frete em `data/fretes.json` (UF sem valor = "frete a combinar", 0), grava o pedido (`src/pedidos`) e manda o resumo e o botão "Gerar link". O modelo não vê nenhum valor.
 3. O botão chama `POST /pedidos/:id/confirmar`: o provedor de pagamento (`src/pagamentos`) cria o link, uma vez só por pedido.
 4. Pago: o pedido fica `pago` e só então o código chama `confirmar` no provedor. Na Nuvemshop, é o `POST /draft_orders/{id}/confirm`, que converte o rascunho em pedido. Se falhar, a conversa vai para a equipe.
 5. Na demo (`PAGAMENTO_PROVEDOR=falso`), o pago é simulado com `POST /pagamentos/:id/simular-pago` (essa rota não existe com outro provedor).
+6. A cliente recebe "Pagamento recebido!…" na conversa. No WhatsApp, o aviso vai pelo gateway (veja abaixo).
+
+## WhatsApp
+
+O gateway (`gateway/`, porta 3000) é o único que fala com a Meta; a VIC não conhece a Graph API.
+
+```
+Meta ──webhook──▶ gateway /webhook/whatsapp ──▶ VIC /canais/whatsapp/mensagem
+                  (confere X-Hub-Signature-256)  (conversa achada pelo wa_id)
+                                                          │
+cliente ◀── Graph API POST /{versão}/{phone-number-id}/messages (texto ou botão)
+```
+
+1. **Mensagem:** o gateway responde 200 na hora, marca a mensagem como lida e põe na fila daquele wa_id (uma por vez, na ordem). Id repetido (a Meta reenvia) é ignorado.
+2. **Resposta:** texto vira `type: text` (acima de 4096 caracteres, em partes). O resumo do pedido vem com o botão "Gerar link" (`type: interactive`, `button`; até 3 botões, título até 20 caracteres, id até 256).
+3. **Clique em "Gerar link":** o id do botão é `gerar_link:<pedidoId>`; a VIC (`/canais/whatsapp/botao`) só gera o link se o pedido for da conversa desse mesmo wa_id.
+4. **Pago:** a VIC chama o gateway (`POST /canais/whatsapp/enviar`, com `x-canal-token`), que manda "Pagamento recebido!…" à cliente. Essa rota do gateway exige `CANAL_TOKEN` sempre, porque o gateway fica exposto pelo túnel. Vale a janela de 24 h do WhatsApp: mensagem livre só até 24 h depois da última mensagem da cliente; fora dela, a Graph API recusa (precisaria de template) e o erro fica no log do gateway.
+5. **Sem resposta da VIC** (fora do ar, erro): a cliente recebe a `FRASE_EQUIPE`. Mensagem sem texto (áudio, figurinha): "Por enquanto eu só consigo ler mensagens de texto."
+6. **Log:** wa_id mascarado (`5585*******34`) e só o tamanho do texto da cliente.
+
+| Variável | Quem lê | Onde fica no painel da Meta (developers.facebook.com, app > WhatsApp) |
+|---|---|---|
+| `WHATSAPP_TOKEN` | gateway | WhatsApp > Configuração da API > token de acesso (temporário, 24 h), ou token permanente de um usuário do sistema (Configurações do negócio > Usuários do sistema) |
+| `WHATSAPP_PHONE_NUMBER_ID` | gateway | WhatsApp > Configuração da API > identificação do número de telefone |
+| `WHATSAPP_WABA_ID` | scripts `meta:*` | WhatsApp > Configuração da API > identificação da conta do WhatsApp Business |
+| `WHATSAPP_APP_SECRET` | gateway | Configurações do app > Básico > chave secreta do app |
+| `WHATSAPP_VERIFY_TOKEN` | gateway | Você inventa; o mesmo valor vai em WhatsApp > Configuração > Webhook > verificar token |
+| `WHATSAPP_API_VERSION` | gateway e scripts | Versão da Graph API (padrão `v23.0`) |
+| `CANAL_TOKEN` | gateway e VIC | Não é da Meta: gere com `openssl rand -hex 24` |
+| `VIC_URL`, `GATEWAY_URL` | gateway, VIC | Só se não forem `http://127.0.0.1:3001` e `http://127.0.0.1:3000` |
+
+`META_TOKEN` e `META_PHONE_NUMBER_ID` (nomes antigos) ainda valem no gateway. O túnel e a troca da URL do webhook estão no [README da raiz](../../README.md#webhook-local). Os testes do gateway (`npm test` e `npm run test:e2e` em `gateway/`) simulam a Graph API e conferem o JSON exato enviado (texto, botão, lida e aviso).
 
 ## Painel da equipe
 

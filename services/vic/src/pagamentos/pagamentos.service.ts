@@ -7,6 +7,7 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { AvisoCliente } from '../avisos/aviso-cliente.js';
 import { ChatRepository } from '../chat/chat.repository.js';
 import { EventosService } from '../eventos/eventos.service.js';
 import { FRASE_EQUIPE, FRASE_PAGO, fraseLink } from '../frases.js';
@@ -42,6 +43,8 @@ export class PagamentosService {
     private readonly pessoa: Pick<PessoaService, 'passar'>,
     @Inject(ChatRepository)
     private readonly chat: Pick<ChatRepository, 'gravarDoBot'>,
+    @Inject(AvisoCliente)
+    private readonly aviso: Pick<AvisoCliente, 'avisar'>,
   ) {}
 
   get provedorNome(): string {
@@ -130,6 +133,8 @@ export class PagamentosService {
         },
       });
       await this.chat.gravarDoBot(conversaId, FRASE_PAGO, agente);
+      // No WhatsApp, a cliente recebe o aviso (pelo gateway); falha só vai ao log.
+      await this.aviso.avisar(conversaId, FRASE_PAGO);
     }
 
     let ok = true;

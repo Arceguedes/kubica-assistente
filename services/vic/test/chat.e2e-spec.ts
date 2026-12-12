@@ -22,6 +22,7 @@ import {
 import { MODELO_RAPIDO } from './../src/ia/ia.module.js';
 import { Embeddings } from './../src/catalogo/embeddings/embeddings.js';
 import { GuardaEmbeddings } from './../src/catalogo/embeddings/produto-embeddings.repository.js';
+import { FETCH_AVISO } from './../src/avisos/aviso-cliente.js';
 import { LimpezaService } from './../src/lgpd/limpeza.service.js';
 import { PessoaService } from './../src/pessoa/pessoa.service.js';
 import { PERGUNTA_NUMERO_PEDIDO } from './../src/pessoa/problema-pedido.js';
@@ -44,6 +45,10 @@ describe('Chat (e2e)', () => {
   let pool: pg.Pool;
   const modelo = new ModeloDeTeste();
   const conversas: string[] = [];
+  /** Gateway simulado: recebe os avisos (ex.: pago) que iriam ao WhatsApp. */
+  const gateway = vi.fn(() =>
+    Promise.resolve(new Response(JSON.stringify({ enviado: true }))),
+  );
 
   async function conversar(conversaId: string, mensagem: string) {
     return request(app.getHttpServer())
@@ -73,6 +78,8 @@ describe('Chat (e2e)', () => {
           Promise.resolve(t.map((x) => [x.length % 7, 1, 0])),
         consulta: () => Promise.resolve([1, 0, 0]),
       })
+      .overrideProvider(FETCH_AVISO)
+      .useValue(gateway)
       .overrideProvider(MODELO_RAPIDO)
       .useValue({
         async *conversar() {
@@ -364,6 +371,27 @@ describe('Chat (e2e)', () => {
       [botao.id.replace('gerar_link:', '')],
     );
     expect(ped[0].estado).toBe('link_gerado');
+
+    // Pago: a cliente recebe o aviso no WhatsApp (pelo gateway, com o token).
+    const { rows: pg } = await pool.query<{ id: string }>(
+      'SELECT id FROM pagamentos WHERE pedido_id = $1',
+      [botao.id.replace('gerar_link:', '')],
+    );
+    gateway.mockClear();
+    await request(app.getHttpServer())
+      .post(`/pagamentos/${pg[0].id}/simular-pago`)
+      .expect(200);
+    expect(gateway).toHaveBeenCalledTimes(1);
+    const [url, init] = gateway.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toMatch(/\/canais\/whatsapp\/enviar$/);
+    expect(init.headers).toMatchObject({ 'x-canal-token': 'canal-e2e' });
+    expect(JSON.parse(init.body as string)).toEqual({
+      waId,
+      texto: 'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
+    });
   });
 
   it('Gerar link e pago (pagamento falso): link único, pedido pago, mensagens e eventos', async () => {
@@ -402,10 +430,13 @@ describe('Chat (e2e)', () => {
       `Pronto! Aqui está o link para pagar: ${link.body.url}`,
     );
 
+    gateway.mockClear();
     const pago = await request(app.getHttpServer())
       .post(`/pagamentos/${link.body.pagamentoId}/simular-pago`)
       .expect(200);
     expect(pago.body.estado).toBe('confirmado');
+    // Canal api (curl): não há para onde mandar o aviso.
+    expect(gateway).not.toHaveBeenCalled();
 
     const { rows: estado } = await pool.query(
       `SELECT p.estado AS pedido, g.estado AS pagamento, g.valor_centavos

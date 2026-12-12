@@ -1,5 +1,6 @@
 import { Module, type Provider } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AvisosModule } from '../avisos/avisos.module.js';
 import { ChatModule } from '../chat/chat.module.js';
 import { EventosModule } from '../eventos/eventos.module.js';
 import { configNuvemshop } from '../nuvemshop/cliente-nuvemshop.js';
@@ -47,7 +48,13 @@ const pagamentoProvider: Provider = {
 };
 
 @Module({
-  imports: [ChatModule, PedidosModule, EventosModule, PessoaModule],
+  imports: [
+    ChatModule,
+    PedidosModule,
+    EventosModule,
+    PessoaModule,
+    AvisosModule,
+  ],
   controllers: [PagamentosController],
   providers: [pagamentoProvider, PagamentosRepository, PagamentosService],
   exports: [PagamentosService],

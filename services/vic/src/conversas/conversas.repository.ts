@@ -79,4 +79,15 @@ export class ConversasRepository {
     );
     return rows[0]?.contato ?? undefined;
   }
+
+  /** Canal e contato (wa_id no WhatsApp) da conversa, para avisos. */
+  async canalEContato(
+    id: string,
+  ): Promise<{ canal: Canal; contato: string | null } | undefined> {
+    const { rows } = await this.pool.query<{
+      canal: Canal;
+      contato: string | null;
+    }>('SELECT canal, contato FROM conversas WHERE id = $1', [id]);
+    return rows[0];
+  }
 }
