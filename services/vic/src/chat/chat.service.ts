@@ -4,6 +4,13 @@ import {
   type Canal,
 } from '../conversas/conversas.repository.js';
 import { EventosService } from '../eventos/eventos.service.js';
+import {
+  AGRADECIMENTO,
+  aguardandoNumeroPedido,
+  numeroNaConversa,
+  PERGUNTA_NUMERO_PEDIDO,
+  Reconhecimento,
+} from '../pessoa/problema-pedido.js';
 import { SaidaConversa, type Acao } from '../ferramentas/ferramenta.js';
 import { AVISO_LGPD, FRASE_EQUIPE } from '../frases.js';
 import type { FimLaco } from '../ia/laco-ferramentas.js';
@@ -13,7 +20,10 @@ import {
   type MotivoPassagem,
 } from '../pessoa/pessoa.service.js';
 import { AGENTES, type Agente, type NomeAgente } from '../roteador/agente.js';
-import { Classificador } from '../roteador/classificador.js';
+import {
+  Classificador,
+  type Classificacao,
+} from '../roteador/classificador.js';
 import { rotear } from '../roteador/roteador.js';
 import { ChatRepository, type MensagemSalva } from './chat.repository.js';
 
@@ -42,6 +52,7 @@ export class ChatService {
     private readonly pessoa: PessoaService,
     private readonly classificador: Classificador,
     @Inject(AGENTES) agentes: Agente[],
+    private readonly reconhecimento: Reconhecimento,
   ) {
     this.agentes = new Map(agentes.map((a) => [a.nome, a]));
   }
@@ -72,11 +83,16 @@ export class ChatService {
     }
 
     const historico = await this.repo.ultimas(conversaId, 20);
-    const { intencao, origem } = await this.classificador.classificar(
-      historico,
-      mensagem,
-      conversa.intencao,
-    );
+    // Resposta à pergunta do número do pedido: continua no problema.
+    const respondeuNumero =
+      conversa.intencao === 'problema' && aguardandoNumeroPedido(historico);
+    const { intencao, origem }: Classificacao = respondeuNumero
+      ? { intencao: 'problema', origem: 'contexto' }
+      : await this.classificador.classificar(
+          historico,
+          mensagem,
+          conversa.intencao,
+        );
     const destino = rotear(intencao, [...this.agentes.keys()]);
     const nomeAgente = destino.tipo === 'agente' ? destino.agente : null;
     await this.conversas.marcarIntencao(conversaId, intencao, nomeAgente);
@@ -89,9 +105,24 @@ export class ChatService {
 
     let texto = '';
     let motivo: MotivoPassagem | undefined;
+    let fatos: Record<string, unknown> = { intencao };
     const saida = new SaidaConversa();
     const agente = nomeAgente ? this.agentes.get(nomeAgente) : undefined;
-    if (destino.tipo === 'pessoa' || !agente) {
+    if (destino.tipo === 'problema') {
+      // Reconhece, pede o número (uma vez só) e passa para a equipe.
+      const numero = numeroNaConversa(historico, mensagem);
+      if (!numero && !respondeuNumero) {
+        texto = `${await this.reconhecimento.frase(mensagem)} ${PERGUNTA_NUMERO_PEDIDO}`;
+      } else {
+        const abertura = respondeuNumero
+          ? AGRADECIMENTO
+          : await this.reconhecimento.frase(mensagem);
+        texto = `${abertura} ${FRASE_EQUIPE}`;
+        motivo = 'problema_pedido';
+        fatos = { intencao, numeroPedido: numero ?? null };
+      }
+      yield texto;
+    } else if (destino.tipo === 'pessoa' || !agente) {
       // Problema, pedido de pessoa ou orçamento sem HEX: frase fixa, sem IA.
       texto = destino.tipo === 'pessoa' ? destino.frase : FRASE_EQUIPE;
       motivo = destino.tipo === 'pessoa' ? destino.motivo : 'falha_ia';
@@ -142,7 +173,7 @@ export class ChatService {
     await this.repo.gravarTroca(conversaId, mensagem, resposta, agenteFinal);
     if (!conversa.avisoLgpdEm) await this.conversas.marcarAvisoLgpd(conversaId);
     if (motivo) {
-      await this.pessoa.passar(conversaId, motivo, agenteFinal, { intencao });
+      await this.pessoa.passar(conversaId, motivo, agenteFinal, fatos);
     }
     await this.eventos.registrar({
       conversaId,

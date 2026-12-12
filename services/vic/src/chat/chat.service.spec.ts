@@ -18,6 +18,10 @@ import type { PedidosService } from '../pedidos/pedidos.service.js';
 import { sistemaDoTurno } from '../agentes/vic/prompt.js';
 import type { Classificador, Intencao } from '../roteador/classificador.js';
 import { AVISO_LGPD, FRASE_EQUIPE, FRASE_PASSAGEM_HEX } from '../frases.js';
+import {
+  PERGUNTA_NUMERO_PEDIDO,
+  type Reconhecimento,
+} from '../pessoa/problema-pedido.js';
 
 const CONVERSA = '5b0d8f0e-6c1a-4a53-9a55-2f0f4a1c9a11';
 const AVISO = `${AVISO_LGPD}\n\n`;
@@ -51,6 +55,9 @@ function montar(
   };
   const eventos = { registrar: vi.fn().mockResolvedValue(undefined) };
   const pessoa = { passar: vi.fn().mockResolvedValue(undefined) };
+  const reconhecimento = {
+    frase: vi.fn().mockResolvedValue('Sinto muito que a peça chegou quebrada.'),
+  };
   const service = new ChatService(
     repo as unknown as ChatRepository,
     conversas as unknown as ConversasRepository,
@@ -65,8 +72,18 @@ function montar(
         pedidos ?? { preparar: vi.fn() },
       ),
     ],
+    reconhecimento as unknown as Reconhecimento,
   );
-  return { repo, modelo, service, conversas, eventos, pessoa, classificador };
+  return {
+    repo,
+    modelo,
+    service,
+    conversas,
+    eventos,
+    pessoa,
+    classificador,
+    reconhecimento,
+  };
 }
 
 async function consumir(gen: AsyncGenerator<string>): Promise<string> {
@@ -353,21 +370,93 @@ describe('ChatService', () => {
   });
 
   describe('roteador', () => {
+    it('intenção pessoa: FRASE_EQUIPE sem chamar a IA e passa para pessoa', async () => {
+      const { modelo, service, pessoa } = montar([], undefined, {}, 'pessoa');
+
+      const texto = await consumir(service.responder(CONVERSA, 'socorro'));
+
+      expect(texto).toBe(FRASE_EQUIPE);
+      expect(modelo.pedidos).toHaveLength(0);
+      expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'pessoa', 'vic', {
+        intencao: 'pessoa',
+      });
+    });
+
+    it('problema sem número: reconhece em 1 frase e pede o número, sem passar ainda', async () => {
+      const { modelo, service, pessoa, reconhecimento } = montar(
+        [],
+        undefined,
+        {},
+        'problema',
+      );
+
+      const texto = await consumir(
+        service.responder(CONVERSA, 'quero trocar uma peça que veio quebrada'),
+      );
+
+      expect(texto).toBe(
+        `Sinto muito que a peça chegou quebrada. ${PERGUNTA_NUMERO_PEDIDO}`,
+      );
+      expect(reconhecimento.frase).toHaveBeenCalledWith(
+        'quero trocar uma peça que veio quebrada',
+      );
+      expect(modelo.pedidos).toHaveLength(0);
+      expect(pessoa.passar).not.toHaveBeenCalled();
+    });
+
+    it('problema já com o número: reconhece e passa como problema_pedido com o número nos fatos', async () => {
+      const { service, pessoa } = montar([], undefined, {}, 'problema');
+
+      const texto = await consumir(
+        service.responder(CONVERSA, 'o pedido #1234 veio com a peça quebrada'),
+      );
+
+      expect(texto).toBe(
+        `Sinto muito que a peça chegou quebrada. ${FRASE_EQUIPE}`,
+      );
+      expect(pessoa.passar).toHaveBeenCalledWith(
+        CONVERSA,
+        'problema_pedido',
+        'vic',
+        {
+          intencao: 'problema',
+          numeroPedido: '1234',
+        },
+      );
+    });
+
     it.each([
-      ['problema', 'problema'],
-      ['pessoa', 'pessoa'],
-    ] as const)(
-      'intenção %s: FRASE_EQUIPE sem chamar a IA e passa para pessoa',
-      async (intencao, motivo) => {
-        const { modelo, service, pessoa } = montar([], undefined, {}, intencao);
+      ['4567', '4567'],
+      ['não sei o número', null],
+    ])(
+      'resposta à pergunta do número ("%s"): não reclassifica, agradece e passa',
+      async (mensagem, numero) => {
+        const { service, pessoa, classificador } = montar(
+          [
+            { papel: 'user', texto: 'veio quebrada' },
+            {
+              papel: 'assistant',
+              texto: `Sinto muito. ${PERGUNTA_NUMERO_PEDIDO}`,
+            },
+          ],
+          undefined,
+          { intencao: 'problema' },
+          'duvida',
+        );
 
-        const texto = await consumir(service.responder(CONVERSA, 'socorro'));
+        const texto = await consumir(service.responder(CONVERSA, mensagem));
 
-        expect(texto).toBe(FRASE_EQUIPE);
-        expect(modelo.pedidos).toHaveLength(0);
-        expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, motivo, 'vic', {
-          intencao,
-        });
+        expect(texto).toBe(`Obrigada! ${FRASE_EQUIPE}`);
+        expect(classificador.classificar).not.toHaveBeenCalled();
+        expect(pessoa.passar).toHaveBeenCalledWith(
+          CONVERSA,
+          'problema_pedido',
+          'vic',
+          {
+            intencao: 'problema',
+            numeroPedido: numero,
+          },
+        );
       },
     );
 

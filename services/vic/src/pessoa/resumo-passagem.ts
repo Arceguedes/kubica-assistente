@@ -7,6 +7,7 @@ export const PROMPT_RESUMO = `Você resume, para a equipe da Kubica (loja de imp
 Escreva exatamente 2 linhas curtas, sem título e sem marcadores:
 1. O que a cliente quer ou qual é o problema.
 2. O que a equipe precisa fazer agora.
+Não diga que o bot falhou ou não conseguiu resolver: o motivo da passagem está nos fatos (ex.: problema_pedido = problema com um pedido, que a equipe resolve).
 Não escreva nome, e-mail, telefone nem outro dado pessoal. Não invente valores, prazos ou produtos que não estejam na conversa.`;
 
 export const MAX_LINHA = 200;

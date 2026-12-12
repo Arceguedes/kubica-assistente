@@ -16,6 +16,7 @@ export type MotivoPassagem =
   | 'limite_ferramentas'
   | 'ia_pediu_equipe'
   | 'problema'
+  | 'problema_pedido'
   | 'pessoa'
   | 'orcamento'
   | 'falha_pagamento'

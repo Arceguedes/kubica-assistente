@@ -24,6 +24,7 @@ import { Embeddings } from './../src/catalogo/embeddings/embeddings.js';
 import { GuardaEmbeddings } from './../src/catalogo/embeddings/produto-embeddings.repository.js';
 import { LimpezaService } from './../src/lgpd/limpeza.service.js';
 import { PessoaService } from './../src/pessoa/pessoa.service.js';
+import { PERGUNTA_NUMERO_PEDIDO } from './../src/pessoa/problema-pedido.js';
 import { AVISO_LGPD, FRASE_EQUIPE } from './../src/frases.js';
 
 /** Modelo falso que cada teste reprograma (sem crédito). */
@@ -91,7 +92,9 @@ describe('Chat (e2e)', () => {
   });
 
   afterAll(async () => {
-    await pool.query(`DELETE FROM produto_embeddings WHERE modelo = 'falso-e2e'`);
+    await pool.query(
+      `DELETE FROM produto_embeddings WHERE modelo = 'falso-e2e'`,
+    );
     if (conversas.length) {
       await pool.query('DELETE FROM pedidos WHERE conversa_id = ANY($1)', [
         conversas,
@@ -451,6 +454,46 @@ describe('Chat (e2e)', () => {
         fonte,
       ]);
     }
+  });
+
+  it('problema com pedido: reconhece, pede o número e passa como problema_pedido', async () => {
+    const conversaId = nova();
+    modelo.roteiro(textoSimples('não devia aparecer'));
+
+    const r1 = await conversar(
+      conversaId,
+      'quero trocar uma peça que veio quebrada',
+    );
+    expect(r1.text.endsWith(PERGUNTA_NUMERO_PEDIDO)).toBe(true);
+    const { rows: antes } = await pool.query(
+      'SELECT estado FROM conversas WHERE id = $1',
+      [conversaId],
+    );
+    expect(antes).toEqual([{ estado: 'bot' }]);
+
+    const r2 = await conversar(conversaId, '1234');
+    expect(r2.text).toBe(`Obrigada! ${FRASE_EQUIPE}`);
+    await app.get(PessoaService).aguardarResumos();
+    const { rows } = await pool.query(
+      `SELECT c.estado, p.motivo, p.fatos->>'numeroPedido' AS numero
+         FROM conversas c JOIN passagens_pessoa p ON p.conversa_id = c.id WHERE c.id = $1`,
+      [conversaId],
+    );
+    expect(rows).toEqual([
+      {
+        estado: 'aguardando_pessoa',
+        motivo: 'problema_pedido',
+        numero: '1234',
+      },
+    ]);
+    const { rows: evs } = await pool.query(
+      `SELECT dados FROM eventos WHERE conversa_id = $1 AND tipo = 'intencao' ORDER BY id`,
+      [conversaId],
+    );
+    expect(evs.map((e) => e.dados)).toEqual([
+      { intencao: 'problema', origem: 'regra' },
+      { intencao: 'problema', origem: 'contexto' },
+    ]);
   });
 
   it('limpeza LGPD apaga só conversas paradas há mais de 90 dias, com tudo junto', async () => {

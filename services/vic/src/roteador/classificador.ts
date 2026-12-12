@@ -14,8 +14,11 @@ export type Intencao = (typeof INTENCOES)[number];
 
 export interface Classificacao {
   intencao: Intencao;
-  /** 'ia' = modelo rápido; 'regra' = palavras-chave (IA falhou ou respondeu lixo). */
-  origem: 'ia' | 'regra';
+  /**
+   * 'ia' = modelo rápido; 'regra' = palavras-chave (IA falhou ou respondeu
+   * lixo); 'contexto' = resposta a uma pergunta do bot (sem classificar).
+   */
+  origem: 'ia' | 'regra' | 'contexto';
 }
 
 export const PROMPT_CLASSIFICADOR = `Você classifica a ÚLTIMA mensagem da cliente da Kubica, loja de impressão 3D (fidgets, chaveiros, peças geek), em UMA intenção:

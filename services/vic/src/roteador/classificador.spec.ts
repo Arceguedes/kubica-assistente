@@ -77,7 +77,7 @@ describe('classificarPorRegra', () => {
 });
 
 describe('rotear', () => {
-  it('dúvida e compra → VIC; problema e pessoa → pessoa', () => {
+  it('dúvida e compra → VIC; problema → fluxo de problema; pessoa → pessoa', () => {
     expect(rotear('duvida', ['vic'])).toEqual({
       tipo: 'agente',
       agente: 'vic',
@@ -86,10 +86,7 @@ describe('rotear', () => {
       tipo: 'agente',
       agente: 'vic',
     });
-    expect(rotear('problema', ['vic'])).toMatchObject({
-      tipo: 'pessoa',
-      motivo: 'problema',
-    });
+    expect(rotear('problema', ['vic'])).toEqual({ tipo: 'problema' });
     expect(rotear('pessoa', ['vic'])).toMatchObject({
       tipo: 'pessoa',
       motivo: 'pessoa',

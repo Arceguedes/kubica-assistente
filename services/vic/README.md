@@ -26,7 +26,7 @@ nunca podem ter dados pessoais.
 2. Conversa aguardando pessoa: o bot fica calado e a mensagem é guardada.
 3. 1ª resposta: o código manda o aviso de LGPD.
 4. O classificador (`src/roteador/classificador.ts`, modelo rápido) marca a intenção: `duvida`, `compra`, `orcamento`, `problema` ou `pessoa`. Se a IA falhar, valem as palavras-chave.
-5. O roteador (`src/roteador/roteador.ts`) escolhe o destino: `duvida` e `compra` vão para a VIC. `problema` e `pessoa` recebem a `FRASE_EQUIPE`, sem IA, e a conversa passa para pessoa. `orcamento` vai para a HEX quando ela existir; até lá, recebe a frase da HEX e passa para pessoa.
+5. O roteador (`src/roteador/roteador.ts`) escolhe o destino: `duvida` e `compra` vão para a VIC. `pessoa` recebe a `FRASE_EQUIPE`, sem IA, e a conversa passa para pessoa. `problema` (com um pedido): o código reconhece o problema em 1 frase (modelo rápido; se falhar, frase padrão) e, se a cliente ainda não deu o número do pedido, pergunta uma vez; a resposta seguinte não é reclassificada. Depois passa para a equipe com o motivo `problema_pedido` e o número nos fatos. `orcamento` vai para a HEX quando ela existir; até lá, recebe a frase da HEX e passa para pessoa.
 6. Plano B: se a IA falhar, vier vazia ou passar de 3 ferramentas, a resposta é a `FRASE_EQUIPE` e a conversa passa para pessoa (`src/pessoa`).
 7. Cada passo grava um evento (`src/eventos`) para o painel.
 
