@@ -1,3 +1,33 @@
+# VIC
+
+Atendente virtual da Kubica (NestJS). A IA entra por uma porta,
+`ModeloLinguagem` (`src/ia/modelo-linguagem.ts`), e cada provedor é um
+adaptador em `src/ia/adaptadores/`. O resto do código (chat, ferramentas)
+não conhece nenhum SDK. Um teste de arquitetura garante isso.
+
+| Variável | Padrão | Para quê |
+|---|---|---|
+| `IA_PROVEDOR` | `anthropic` | `anthropic` ou `falso` (responde sem IA, sem gastar crédito) |
+| `IA_MODELO` | `claude-sonnet-5-5` | Modelo usado pelo adaptador anthropic |
+| `VIC_ANTHROPIC_API_KEY` | - | Chave da VIC (só com `IA_PROVEDOR=anthropic`) |
+
+Ferramentas ficam em `src/ferramentas/` (uma por arquivo) e entram na VIC pelo
+`src/ferramentas/registro.ts`. Os argumentos delas vão para o log, por isso
+nunca podem ter dados pessoais.
+
+## Trocar de IA
+
+1. **Crie o adaptador** em `src/ia/adaptadores/<provedor>.modelo.ts`: uma classe
+   que estende `ModeloLinguagem` e traduz `Mensagem`, `Ferramenta` e `Evento`
+   para o SDK do provedor (use `anthropic.modelo.ts` como modelo e copie o
+   `anthropic.modelo.spec.ts` com o SDK simulado). O SDK só pode ser importado
+   dentro de `src/ia/adaptadores/`.
+2. **Registre o provedor** em `src/ia/ia.module.ts`: adicione o nome em
+   `PROVEDORES` e um `case` em `escolherModelo` que cria o adaptador com a chave
+   e o modelo lidos do `ConfigService`.
+3. **Troque no `.env` da raiz** `IA_PROVEDOR` (e `IA_MODELO`) e reinicie a VIC.
+   Antes, rode `npm run lint`, `npx tsc --noEmit` e `npm test`.
+
 <p align="center">
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>
