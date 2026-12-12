@@ -51,6 +51,8 @@ describe('Chat (e2e)', () => {
 
   beforeAll(async () => {
     process.env.IA_PROVEDOR = 'falso';
+    process.env.PAGAMENTO_PROVEDOR = 'falso';
+    process.env.PAINEL_TOKEN = 'token-e2e';
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -344,6 +346,58 @@ describe('Chat (e2e)', () => {
     await request(app.getHttpServer())
       .post(`/pedidos/${randomUUID()}/confirmar`)
       .expect(404);
+  });
+
+  it('painel: exige token, mostra a fila com resumo e devolve a conversa ao bot', async () => {
+    const conversaId = nova();
+    await conversar(conversaId, 'quero falar com um atendente');
+    await app.get(PessoaService).aguardarResumos();
+
+    await request(app.getHttpServer()).get('/painel/dados').expect(401);
+    await request(app.getHttpServer()).get('/painel?token=errado').expect(401);
+
+    const dados = await request(app.getHttpServer())
+      .get('/painel/dados?dias=1')
+      .set('Authorization', 'Bearer token-e2e')
+      .expect(200);
+    expect(dados.body.periodoDias).toBe(1);
+    expect(dados.body.funil.map((e: { etapa: string }) => e.etapa)).toEqual([
+      'mensagem_recebida',
+      'opcoes_mostradas',
+      'resumo_pedido',
+      'link_gerado',
+      'pago',
+    ]);
+    expect(dados.body.funil[0].conversas).toBeGreaterThanOrEqual(1);
+    const naFila = dados.body.fila.find(
+      (f: { conversaId: string }) => f.conversaId === conversaId,
+    );
+    expect(naFila).toMatchObject({
+      motivo: 'pessoa',
+      resumo: 'Cliente pediu atendente.\nEquipe deve responder.',
+    });
+    expect(JSON.stringify(dados.body)).not.toMatch(/ana@exemplo|Souza/);
+
+    const pagina = await request(app.getHttpServer())
+      .get('/painel?token=token-e2e')
+      .expect(200);
+    expect(pagina.headers['content-type']).toContain('text/html');
+    expect(pagina.text).toContain('Painel da VIC');
+    expect(pagina.text).toContain(conversaId);
+
+    await request(app.getHttpServer())
+      .post(`/painel/conversas/${conversaId}/resolver`)
+      .set('Authorization', 'Bearer token-e2e')
+      .expect(200);
+    await request(app.getHttpServer())
+      .post(`/painel/conversas/${conversaId}/resolver`)
+      .set('Authorization', 'Bearer token-e2e')
+      .expect(404);
+    const { rows } = await pool.query(
+      'SELECT estado FROM conversas WHERE id = $1',
+      [conversaId],
+    );
+    expect(rows).toEqual([{ estado: 'bot' }]);
   });
 
   it('limpeza LGPD apaga só conversas paradas há mais de 90 dias, com tudo junto', async () => {

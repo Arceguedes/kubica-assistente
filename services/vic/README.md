@@ -13,6 +13,7 @@ não conhece nenhum SDK. Um teste de arquitetura garante isso.
 | `CATALOGO_PROVEDOR` | `arquivo` | `arquivo` (`data/catalogo.json`, exemplo) ou `nuvemshop` |
 | `PAGAMENTO_PROVEDOR` | `falso` | `falso` (loja pausada, pago simulado) ou `nuvemshop-rascunho` (exige `CATALOGO_PROVEDOR=nuvemshop`) |
 | `NUVEMSHOP_LOJA_ID`, `NUVEMSHOP_TOKEN`, `NUVEMSHOP_USER_AGENT` | - | Só com o catálogo ou o pagamento da Nuvemshop |
+| `PAINEL_TOKEN` | - | Senha do painel (`?token=` ou `Authorization: Bearer`); vazio = aberto, só local |
 | `VIC_ANTHROPIC_API_KEY` | - | Chave da VIC (só com `IA_PROVEDOR=anthropic`) |
 
 Ferramentas ficam em `src/ferramentas/` (uma por arquivo) e entram na VIC pelo
@@ -36,6 +37,12 @@ nunca podem ter dados pessoais.
 3. O botão chama `POST /pedidos/:id/confirmar`: o provedor de pagamento (`src/pagamentos`) cria o link, uma vez só por pedido.
 4. Pago: o pedido fica `pago` e só então o código chama `confirmar` no provedor. Na Nuvemshop, é o `POST /draft_orders/{id}/confirm`, que converte o rascunho em pedido. Se falhar, a conversa vai para a equipe.
 5. Na demo (`PAGAMENTO_PROVEDOR=falso`), o pago é simulado com `POST /pagamentos/:id/simular-pago` (essa rota não existe com outro provedor).
+
+## Painel da equipe
+
+- `GET /painel?dias=7&token=...`: página no navegador, sem dados pessoais. Mostra conversas, pedidos pagos, receita, ticket médio e plano B, além da fila de quem espera pessoa (com o resumo de 2 linhas da IA e os fatos do código), o funil (conversaram → viram opções → receberam resumo → geraram link → pagaram), as intenções, os motivos de passagem e o tempo de resposta.
+- `GET /painel/dados`: os mesmos números em JSON.
+- `POST /painel/conversas/:id/resolver`: a equipe terminou; a conversa volta para o bot.
 
 ## Onde a HEX vai entrar
 

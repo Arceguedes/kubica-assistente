@@ -8,6 +8,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { LgpdModule } from './lgpd/lgpd.module.js';
 import { PagamentosModule } from './pagamentos/pagamentos.module.js';
+import { PainelModule } from './painel/painel.module.js';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { PagamentosModule } from './pagamentos/pagamentos.module.js';
     HealthModule,
     LgpdModule,
     PagamentosModule,
+    PainelModule,
   ],
   providers: [
     // Global: vale para toda rota, inclusive nos testes e2e.
