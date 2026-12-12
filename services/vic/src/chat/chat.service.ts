@@ -1,21 +1,19 @@
-import type Anthropic from '@anthropic-ai/sdk';
 import { Inject, Injectable } from '@nestjs/common';
-import { ANTHROPIC_CLIENT } from '../claude/anthropic.provider.js';
+import { ModeloLinguagem, type Mensagem } from '../ia/modelo-linguagem.js';
+import { SYSTEM_PROMPT } from '../prompt.js';
 import { ChatRepository, type MensagemSalva } from './chat.repository.js';
 
-import { SYSTEM_PROMPT } from '../prompt.js';
-
-const MODELO = 'claude-sonnet-5-5';
+export const MAX_TOKENS = 600;
 
 @Injectable()
 export class ChatService {
   constructor(
     private readonly repo: ChatRepository,
-    @Inject(ANTHROPIC_CLIENT) private readonly claude: Anthropic,
+    @Inject(ModeloLinguagem) private readonly modelo: ModeloLinguagem,
   ) {}
 
   /**
-   * Devolve a resposta do Claude aos pedaços (streaming).
+   * Devolve a resposta da IA aos pedaços (streaming).
    * Lê o histórico do banco a cada chamada e só grava pergunta e resposta
    * quando a resposta termina inteira. Nada fica na memória do processo.
    */
@@ -24,23 +22,18 @@ export class ChatService {
     mensagem: string,
   ): AsyncGenerator<string, void, void> {
     const historico = await this.repo.ultimas(conversaId, 20);
-    const messages = this.montarMensagens(historico, mensagem);
-
-    const stream = this.claude.messages.stream({
-      model: MODELO,
-      max_tokens: 600,
-      system: SYSTEM_PROMPT,
-      messages,
-    });
+    const mensagens = montarMensagens(historico, mensagem);
 
     let resposta = '';
-    for await (const evento of stream) {
-      if (
-        evento.type === 'content_block_delta' &&
-        evento.delta.type === 'text_delta'
-      ) {
-        resposta += evento.delta.text;
-        yield evento.delta.text;
+    for await (const evento of this.modelo.conversar({
+      sistema: SYSTEM_PROMPT,
+      mensagens,
+      ferramentas: [],
+      maxTokens: MAX_TOKENS,
+    })) {
+      if (evento.tipo === 'texto') {
+        resposta += evento.texto;
+        yield evento.texto;
       }
     }
 
@@ -48,17 +41,22 @@ export class ChatService {
       await this.repo.gravarTroca(conversaId, mensagem, resposta);
     }
   }
+}
 
-  /** A API exige que a lista comece com uma mensagem do usuário. */
-  private montarMensagens(
-    historico: MensagemSalva[],
-    mensagem: string,
-  ): { role: 'user' | 'assistant'; content: string }[] {
-    const inicio = historico.findIndex((m) => m.papel === 'user');
-    const util = inicio === -1 ? [] : historico.slice(inicio);
-    return [
-      ...util.map((m) => ({ role: m.papel, content: m.texto })),
-      { role: 'user', content: mensagem },
-    ];
-  }
+/** A conversa tem que começar com uma mensagem da cliente. */
+export function montarMensagens(
+  historico: MensagemSalva[],
+  mensagem: string,
+): Mensagem[] {
+  const inicio = historico.findIndex((m) => m.papel === 'user');
+  const util = inicio === -1 ? [] : historico.slice(inicio);
+  return [
+    ...util.map(
+      (m): Mensagem => ({
+        papel: m.papel === 'user' ? 'usuario' : 'assistente',
+        partes: [{ tipo: 'texto', texto: m.texto }],
+      }),
+    ),
+    { papel: 'usuario', partes: [{ tipo: 'texto', texto: mensagem }] },
+  ];
 }
