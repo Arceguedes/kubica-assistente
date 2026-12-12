@@ -21,8 +21,8 @@ export interface ItemPedidoNovo {
 export interface PedidoNovo {
   conversaId: string;
   agente: string;
-  nome: unknown;
-  sobrenome: unknown;
+  nome?: unknown;
+  sobrenome?: unknown;
   email: unknown;
   uf: unknown;
   itens: unknown;
@@ -56,7 +56,11 @@ export class PedidosService {
     const email = validarEmail(novo.email);
     const uf = validarUf(novo.uf);
     if (!nome) problemas.push('Falta o nome da cliente.');
-    if (!sobrenome) problemas.push('Falta o sobrenome da cliente.');
+    if (!sobrenome) {
+      problemas.push(
+        'Falta o sobrenome da cliente: pergunte só o sobrenome e chame de novo com o nome completo.',
+      );
+    }
     if (!email) problemas.push('O e-mail está faltando ou é inválido.');
     if (!uf) problemas.push('Falta o estado (UF) de entrega.');
 

@@ -22,3 +22,16 @@ export function validarUf(valor: unknown): string | undefined {
   const uf = valor.trim().toUpperCase();
   return (UFS as readonly string[]).includes(uf) ? uf : undefined;
 }
+
+/**
+ * "Ana Maria Souza" → nome "Ana", sobrenome "Maria Souza".
+ * Uma palavra só: sem sobrenome (a VIC pergunta).
+ */
+export function separarNome(completo: unknown): {
+  nome?: string;
+  sobrenome?: string;
+} {
+  if (typeof completo !== 'string') return {};
+  const [nome, ...resto] = completo.trim().split(/\s+/).filter(Boolean);
+  return { nome, sobrenome: resto.length ? resto.join(' ') : undefined };
+}

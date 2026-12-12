@@ -1,5 +1,6 @@
 import type { EventosService } from '../eventos/eventos.service.js';
 import { ErroPedido, type PedidosService } from '../pedidos/pedidos.service.js';
+import { separarNome } from '../pedidos/contato.js';
 import { resumoDoPedido } from '../pedidos/resumo.js';
 import { ErroFerramenta, type FerramentaExecutavel } from './ferramenta.js';
 
@@ -16,13 +17,13 @@ export function criarPrepararPedido(
   agente = 'vic',
 ): FerramentaExecutavel {
   return {
-    camposPessoais: ['nome', 'sobrenome', 'email'],
+    camposPessoais: ['nome_completo', 'email'],
     definicao: {
       nome: 'preparar_pedido',
       descricao:
         'Prepara o pedido de produtos prontos que a cliente escolheu e mostra a ela o resumo com ' +
         'valores e frete, e o botão "Gerar link". Chame só quando tiver: os itens (ids vindos do ' +
-        'buscar_produtos, variação e quantidade), o nome, o sobrenome, o e-mail e o estado (UF) ' +
+        'buscar_produtos, variação e quantidade), o nome completo, o e-mail e o estado (UF) ' +
         'de entrega. Se faltar algum dado, pergunte um por mensagem antes de chamar.',
       parametros: {
         type: 'object',
@@ -47,15 +48,17 @@ export function criarPrepararPedido(
               additionalProperties: false,
             },
           },
-          nome: { type: 'string', description: 'Nome da cliente.' },
-          sobrenome: { type: 'string', description: 'Sobrenome da cliente.' },
+          nome_completo: {
+            type: 'string',
+            description: 'Nome e sobrenome da cliente, como ela escreveu.',
+          },
           email: { type: 'string', description: 'E-mail da cliente.' },
           uf: {
             type: 'string',
             description: 'Sigla do estado de entrega, ex.: CE.',
           },
         },
-        required: ['itens', 'nome', 'sobrenome', 'email', 'uf'],
+        required: ['itens', 'nome_completo', 'email', 'uf'],
         additionalProperties: false,
       },
     },
@@ -73,8 +76,7 @@ export function criarPrepararPedido(
         const pedido = await pedidos.preparar({
           conversaId: contexto.conversaId,
           agente,
-          nome: argumentos.nome,
-          sobrenome: argumentos.sobrenome,
+          ...separarNome(argumentos.nome_completo),
           email: argumentos.email,
           uf: argumentos.uf,
           itens,

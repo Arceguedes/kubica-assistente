@@ -144,7 +144,7 @@ describe('PedidosService.preparar', () => {
       .catch((e: unknown) => e)) as ErroPedido;
     expect(erro.problemas).toEqual([
       'Falta o nome da cliente.',
-      'Falta o sobrenome da cliente.',
+      'Falta o sobrenome da cliente: pergunte só o sobrenome e chame de novo com o nome completo.',
       'Falta o estado (UF) de entrega.',
       'Nenhum item escolhido.',
     ]);
