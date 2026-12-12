@@ -39,6 +39,16 @@ A busca é a mesma para qualquer adaptador (`src/catalogo/busca`). O adaptador s
 
 Os embeddings vêm do `nomic-embed-text` no Ollama do compose (`OLLAMA_URL`, `EMBEDDINGS_MODELO`). Se o Ollama estiver fora do ar, fica só a palavra, sem erro, e a busca por significado espera 60 s antes de tentar de novo.
 
+## Regra de estoque (no código)
+
+| Estoque da variação | O que a VIC faz |
+|---|---|
+| `null` (sem limite; na Nuvemshop, `stock` null ou `stock_management` false) | Vende |
+| maior que 0 | Vende até essa quantidade |
+| `0` (esgotado), **inclusive produto de pré-venda** | Não oferece e o pedido recusa |
+
+A regra fica em `disponivel()` (`src/catalogo/catalogo.ts`) e vale para a busca, as alternativas e o pedido.
+
 ## Do pedido ao pago
 
 1. A VIC pede só nome, sobrenome, e-mail e UF (uma pergunta por mensagem) e chama `preparar_pedido`.

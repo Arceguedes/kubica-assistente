@@ -175,4 +175,36 @@ describe('NuvemshopCatalogo (fetch simulado)', () => {
     expect(await catalogo.obter('abc')).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('estoque: null = sem limite (com ou sem controle); 0 = esgotado, inclusive pré-venda', async () => {
+    const { catalogo } = montar(
+      resposta([
+        {
+          ...PRODUTO,
+          tags: 'pré-venda',
+          variants: [
+            {
+              ...PRODUTO.variants[0],
+              id: 1,
+              stock_management: true,
+              stock: null,
+            },
+            {
+              ...PRODUTO.variants[0],
+              id: 2,
+              stock_management: false,
+              stock: 7,
+            },
+            { ...PRODUTO.variants[0], id: 3, stock_management: true, stock: 0 },
+          ],
+        },
+      ]),
+    );
+    const [p] = await catalogo.listar();
+    expect(p.variacoes.map((v) => [v.id, v.estoque])).toEqual([
+      ['1', null],
+      ['2', null],
+      ['3', 0],
+    ]);
+  });
 });
