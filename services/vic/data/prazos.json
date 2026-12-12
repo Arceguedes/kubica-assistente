@@ -1,0 +1,11 @@
+{
+  "producaoDiasUteis": 3,
+  "envioDiasUteisPorUf": {
+    "CE": 2,
+    "AL": 4, "BA": 4, "MA": 4, "PB": 4, "PE": 4, "PI": 4, "RN": 4, "SE": 4,
+    "ES": 6, "MG": 6, "RJ": 6, "SP": 6,
+    "DF": 7, "GO": 7, "MS": 7, "MT": 7,
+    "PR": 8, "RS": 8, "SC": 8,
+    "AC": 9, "AM": 9, "AP": 9, "PA": 9, "RO": 9, "RR": 9, "TO": 9
+  }
+}

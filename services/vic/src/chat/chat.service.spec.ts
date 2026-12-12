@@ -1,6 +1,7 @@
 import { ChatService } from './chat.service.js';
 import type { ChatRepository } from './chat.repository.js';
 import { FalsoModelo, textoSimples } from '../ia/adaptadores/falso.modelo.js';
+import { RegistroFerramentas } from '../ferramentas/registro.js';
 import { SYSTEM_PROMPT } from '../prompt.js';
 
 const CONVERSA = '5b0d8f0e-6c1a-4a53-9a55-2f0f4a1c9a11';
@@ -13,7 +14,11 @@ function montar(
     ultimas: vi.fn().mockResolvedValue(historico),
     gravarTroca: vi.fn().mockResolvedValue(undefined),
   };
-  const service = new ChatService(repo as unknown as ChatRepository, modelo);
+  const service = new ChatService(
+    repo as unknown as ChatRepository,
+    modelo,
+    new RegistroFerramentas(),
+  );
   return { repo, modelo, service };
 }
 
