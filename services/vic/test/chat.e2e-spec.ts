@@ -58,6 +58,7 @@ describe('Chat (e2e)', () => {
     process.env.CATALOGO_PROVEDOR = 'arquivo';
     process.env.PAGAMENTO_PROVEDOR = 'falso';
     process.env.PAINEL_TOKEN = 'token-e2e';
+    process.env.CANAL_TOKEN = 'canal-e2e';
     const moduleFixture = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -95,6 +96,11 @@ describe('Chat (e2e)', () => {
     await pool.query(
       `DELETE FROM produto_embeddings WHERE modelo = 'falso-e2e'`,
     );
+    // Conversas do canal WhatsApp (criadas pela VIC, achadas pelo wa_id).
+    const { rows: doWhats } = await pool.query<{ id: string }>(
+      `SELECT id FROM conversas WHERE canal = 'whatsapp' AND contato LIKE '5500%'`,
+    );
+    conversas.push(...doWhats.map((r) => r.id));
     if (conversas.length) {
       await pool.query('DELETE FROM pedidos WHERE conversa_id = ANY($1)', [
         conversas,
@@ -289,6 +295,75 @@ describe('Chat (e2e)', () => {
       [conversaId],
     );
     expect(rowCount).toBe(1);
+  });
+
+  it('WhatsApp: conversa pelo wa_id, botão à parte e clique só do dono gera o link', async () => {
+    const waId = `5500${Date.now()}`.slice(0, 15);
+    const canal = (rota: string, corpo: object, token = 'canal-e2e') =>
+      request(app.getHttpServer())
+        .post(`/canais/whatsapp/${rota}`)
+        .set('x-canal-token', token)
+        .send(corpo);
+
+    await canal('mensagem', { waId, mensagem: 'oi' }, 'errado').expect(401);
+
+    modelo.roteiro(textoSimples('Oi! Que bom te ver.'));
+    const r1 = await canal('mensagem', { waId, mensagem: 'oi' }).expect(200);
+    expect(r1.body).toEqual({
+      texto: `${AVISO_LGPD}\n\nOi! Que bom te ver.`,
+      botoes: [],
+    });
+
+    modelo.roteiro(
+      chamada('t1', 'preparar_pedido', {
+        itens: [
+          {
+            produto_id: 'chaveiro-pikachu',
+            variacao_id: 'chaveiro-pikachu-amarelo',
+            quantidade: 1,
+          },
+        ],
+        nome_completo: 'Ana Souza',
+        email: 'ana@exemplo.com',
+        uf: 'CE',
+      }),
+      textoSimples('Confere o resumo.'),
+    );
+    const r2 = await canal('mensagem', {
+      waId,
+      mensagem: 'quero 1 chaveiro pikachu amarelo',
+    }).expect(200);
+    expect(r2.body.texto).toContain('*Resumo do pedido*');
+    expect(r2.body.texto).not.toContain('POST /pedidos');
+    expect(r2.body.botoes).toHaveLength(1);
+    const botao = r2.body.botoes[0] as { id: string; titulo: string };
+    expect(botao.titulo).toBe('Gerar link');
+
+    // As duas mensagens caíram na mesma conversa, guardada com canal e wa_id.
+    const { rows } = await pool.query(
+      `SELECT c.id, c.canal, count(m.*)::int AS mensagens
+         FROM conversas c JOIN mensagens m ON m.conversa_id = c.id
+        WHERE c.contato = $1 GROUP BY c.id`,
+      [waId],
+    );
+    expect(rows).toEqual([
+      expect.objectContaining({ canal: 'whatsapp', mensagens: 4 }),
+    ]);
+
+    // Outro número não gera link com o botão dela.
+    const alheio = await canal('botao', {
+      waId: '5500999999999',
+      botaoId: botao.id,
+    }).expect(200);
+    expect(alheio.body.texto).toContain('Não achei esse pedido');
+
+    const r3 = await canal('botao', { waId, botaoId: botao.id }).expect(200);
+    expect(r3.body.texto).toMatch(/^Pronto! Aqui está o link para pagar: http/);
+    const { rows: ped } = await pool.query(
+      'SELECT estado FROM pedidos WHERE id = $1',
+      [botao.id.replace('gerar_link:', '')],
+    );
+    expect(ped[0].estado).toBe('link_gerado');
   });
 
   it('Gerar link e pago (pagamento falso): link único, pedido pago, mensagens e eventos', async () => {

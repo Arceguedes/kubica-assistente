@@ -57,4 +57,26 @@ export class ConversasRepository {
       [id, intencao, agente],
     );
   }
+
+  /** Conversa em andamento desse contato no canal (a mais recente). */
+  async emAndamentoDoContato(
+    canal: Canal,
+    contato: string,
+  ): Promise<string | undefined> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      `SELECT id FROM conversas
+        WHERE canal = $1 AND contato = $2 AND estado <> 'encerrada'
+        ORDER BY ultima_mensagem_em DESC LIMIT 1`,
+      [canal, contato],
+    );
+    return rows[0]?.id;
+  }
+
+  async contatoDe(id: string): Promise<string | undefined> {
+    const { rows } = await this.pool.query<{ contato: string | null }>(
+      'SELECT contato FROM conversas WHERE id = $1',
+      [id],
+    );
+    return rows[0]?.contato ?? undefined;
+  }
 }

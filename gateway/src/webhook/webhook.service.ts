@@ -1,14 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  AtendimentoService,
+  type Recebida,
+} from '../whatsapp/atendimento.service.js';
+import { mascararWaId } from '../whatsapp/mascarar.js';
 
 interface MensagemWhatsApp {
   from?: string;
   id?: string;
   type?: string;
   text?: { body?: string };
-  button?: { text?: string };
+  button?: { text?: string; payload?: string };
   interactive?: {
-    button_reply?: { title?: string };
-    list_reply?: { title?: string };
+    type?: string;
+    button_reply?: { id?: string; title?: string };
+    list_reply?: { id?: string; title?: string };
   };
   image?: { caption?: string };
   video?: { caption?: string };
@@ -27,49 +33,44 @@ interface ValorWhatsApp {
   statuses?: StatusWhatsApp[];
 }
 
-interface EventoWhatsApp {
+export interface EventoWhatsApp {
   entry?: { changes?: { value?: ValorWhatsApp }[] }[];
 }
 
-const LIMITE_TEXTO = 100;
-
 /**
- * Só registra no log o que chegou. Encaminhar para VIC/HEX e responder pela
- * API de envio fica para a Fase 2.
+ * Lê o evento do webhook: mensagens vão para o atendimento (VIC); status
+ * (enviado, entregue, lido, falhou) só vão para o log. No log, o wa_id sai
+ * mascarado e o texto da cliente não aparece (só o tamanho).
  */
 @Injectable()
 export class WebhookService {
   private readonly logger = new Logger('WebhookWhatsApp');
 
-  registrar(evento: EventoWhatsApp): void {
+  constructor(private readonly atendimento: AtendimentoService) {}
+
+  /** Devolve quando todas as mensagens do evento foram atendidas. */
+  async registrar(evento: EventoWhatsApp): Promise<void> {
+    const atendimentos: Promise<void>[] = [];
     for (const entrada of evento?.entry ?? []) {
       for (const mudanca of entrada?.changes ?? []) {
         const valor = mudanca?.value;
         for (const mensagem of valor?.messages ?? []) {
-          this.registrarMensagem(mensagem);
+          const recebida = paraRecebida(mensagem);
+          if (!recebida) continue;
+          this.logger.log(
+            `mensagem wa_id=${mascararWaId(recebida.waId)} type=${recebida.tipo} id=${recebida.id} ` +
+              (recebida.botaoId
+                ? 'botao'
+                : `tamanho=${recebida.texto?.length ?? 0}`),
+          );
+          atendimentos.push(this.atendimento.receber(recebida));
         }
         for (const status of valor?.statuses ?? []) {
           this.registrarStatus(status);
         }
       }
     }
-  }
-
-  private registrarMensagem(m: MensagemWhatsApp): void {
-    const texto = (
-      m.text?.body ??
-      m.button?.text ??
-      m.interactive?.button_reply?.title ??
-      m.interactive?.list_reply?.title ??
-      m.image?.caption ??
-      m.video?.caption ??
-      m.document?.caption ??
-      ''
-    ).slice(0, LIMITE_TEXTO);
-
-    this.logger.log(
-      `mensagem wa_id=${m.from} type=${m.type} id=${m.id} texto=${JSON.stringify(texto)}`,
-    );
+    await Promise.all(atendimentos);
   }
 
   private registrarStatus(s: StatusWhatsApp): void {
@@ -77,7 +78,24 @@ export class WebhookService {
       ? ` erro=${s.errors.map((e) => `${e.code}:${e.title}`).join(',')}`
       : '';
     this.logger.log(
-      `status ${s.status} id=${s.id} wa_id=${s.recipient_id}${erro}`,
+      `status ${s.status} id=${s.id} wa_id=${mascararWaId(s.recipient_id)}${erro}`,
     );
   }
+}
+
+/** Texto (ou legenda) e id do botão clicado; sem from/id, ignora. */
+export function paraRecebida(m: MensagemWhatsApp): Recebida | undefined {
+  if (!m.from || !m.id) return undefined;
+  const botaoId =
+    m.interactive?.type === 'button_reply'
+      ? m.interactive.button_reply?.id
+      : undefined;
+  const texto =
+    m.text?.body ??
+    m.button?.text ??
+    m.interactive?.list_reply?.title ??
+    m.image?.caption ??
+    m.video?.caption ??
+    m.document?.caption;
+  return { id: m.id, waId: m.from, tipo: m.type ?? '?', texto, botaoId };
 }

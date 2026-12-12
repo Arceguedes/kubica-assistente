@@ -16,7 +16,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { assinaturaValida } from './assinatura.js';
-import { WebhookService } from './webhook.service.js';
+import { WebhookService, type EventoWhatsApp } from './webhook.service.js';
 
 @Controller('webhook/whatsapp')
 export class WebhookController {
@@ -42,7 +42,7 @@ export class WebhookController {
     throw new ForbiddenException();
   }
 
-  /** Eventos (mensagens e status). Responde 200 na hora e registra depois. */
+  /** Eventos (mensagens e status). Responde 200 na hora e atende depois. */
   @Post()
   @HttpCode(200)
   receber(
@@ -58,14 +58,15 @@ export class WebhookController {
       throw new UnauthorizedException();
     }
 
+    // Responde 200 já; a VIC e o envio pela Graph API rodam depois.
     setImmediate(() => {
-      try {
-        this.webhook.registrar(
-          corpo as Parameters<WebhookService['registrar']>[0],
+      this.webhook
+        .registrar(corpo as EventoWhatsApp)
+        .catch((erro: unknown) =>
+          this.logger.error(
+            `Falha ao tratar evento: ${erro instanceof Error ? erro.message : String(erro)}`,
+          ),
         );
-      } catch (erro) {
-        this.logger.error('Falha ao registrar evento', erro as Error);
-      }
     });
     return 'EVENT_RECEIVED';
   }

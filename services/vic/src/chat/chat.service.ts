@@ -30,6 +30,11 @@ import { ChatRepository, type MensagemSalva } from './chat.repository.js';
 export interface OpcoesResposta {
   canal?: Canal;
   contato?: string;
+  /**
+   * WhatsApp: os botões vêm aqui (o gateway manda como botão interativo).
+   * Sem isto (canal api), cada botão vira uma linha de texto.
+   */
+  acoes?: Acao[];
 }
 
 /**
@@ -159,7 +164,9 @@ export class ChatService {
         yield frase;
       } else {
         // Resumo e botões montados pelo código vão depois do texto da IA.
-        const extra = [...saida.anexos, ...saida.acoes.map(textoDaAcao)];
+        const extra = [...saida.anexos];
+        if (opcoes.acoes) opcoes.acoes.push(...saida.acoes);
+        else extra.push(...saida.acoes.map(textoDaAcao));
         if (extra.length > 0) {
           const bloco = (texto.trim() ? '\n\n' : '') + extra.join('\n\n');
           texto += bloco;
