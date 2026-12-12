@@ -11,8 +11,10 @@ import {
   FalsoModelo,
   textoSimples,
 } from '../ia/adaptadores/falso.modelo.js';
-import { RegistroFerramentas } from '../ferramentas/registro.js';
-import { AVISO_LGPD, FRASE_EQUIPE, SYSTEM_PROMPT } from '../prompt.js';
+import { VicAgente } from '../agentes/vic/vic.agente.js';
+import { SYSTEM_PROMPT } from '../agentes/vic/prompt.js';
+import type { Classificador, Intencao } from '../roteador/classificador.js';
+import { AVISO_LGPD, FRASE_EQUIPE, FRASE_PASSAGEM_HEX } from '../frases.js';
 
 const CONVERSA = '5b0d8f0e-6c1a-4a53-9a55-2f0f4a1c9a11';
 const AVISO = `${AVISO_LGPD}\n\n`;
@@ -21,6 +23,7 @@ function montar(
   historico: { papel: 'user' | 'assistant'; texto: string }[],
   modelo = new FalsoModelo([textoSimples('Oi, ', 'Ana!')]),
   conversa: Partial<Conversa> = {},
+  intencao: Intencao = 'duvida',
 ) {
   const repo = {
     ultimas: vi.fn().mockResolvedValue(historico),
@@ -37,18 +40,22 @@ function montar(
       ...conversa,
     }),
     marcarAvisoLgpd: vi.fn().mockResolvedValue(undefined),
+    marcarIntencao: vi.fn().mockResolvedValue(undefined),
+  };
+  const classificador = {
+    classificar: vi.fn().mockResolvedValue({ intencao, origem: 'ia' }),
   };
   const eventos = { registrar: vi.fn().mockResolvedValue(undefined) };
   const pessoa = { passar: vi.fn().mockResolvedValue(undefined) };
   const service = new ChatService(
     repo as unknown as ChatRepository,
-    modelo,
-    new RegistroFerramentas(),
     conversas as unknown as ConversasRepository,
     eventos as unknown as EventosService,
     pessoa as unknown as PessoaService,
+    classificador as unknown as Classificador,
+    [new VicAgente(modelo)],
   );
-  return { repo, modelo, service, conversas, eventos, pessoa };
+  return { repo, modelo, service, conversas, eventos, pessoa, classificador };
 }
 
 async function consumir(gen: AsyncGenerator<string>): Promise<string> {
@@ -69,6 +76,7 @@ describe('ChatService', () => {
       CONVERSA,
       'meu nome é Ana',
       'Oi, Ana!',
+      'vic',
     );
     expect(pessoa.passar).not.toHaveBeenCalled();
   });
@@ -158,6 +166,7 @@ describe('ChatService', () => {
       CONVERSA,
       'prazo pra Recife?',
       'Para PE, chega em 7 dias úteis.',
+      'vic',
     );
   });
 
@@ -177,8 +186,14 @@ describe('ChatService', () => {
       CONVERSA,
       'prazo?',
       FRASE_EQUIPE,
+      'vic',
     );
-    expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'limite_ferramentas');
+    expect(pessoa.passar).toHaveBeenCalledWith(
+      CONVERSA,
+      'limite_ferramentas',
+      'vic',
+      { intencao: 'duvida' },
+    );
   });
 
   it('UF inválida volta ao modelo como resultado com erro: true', async () => {
@@ -209,6 +224,7 @@ describe('ChatService', () => {
         CONVERSA,
         'oi',
         `${AVISO}Oi, Ana!`,
+        'vic',
       );
       expect(conversas.marcarAvisoLgpd).toHaveBeenCalledWith(CONVERSA);
     });
@@ -239,8 +255,11 @@ describe('ChatService', () => {
         CONVERSA,
         'oi',
         FRASE_EQUIPE,
+        'vic',
       );
-      expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'falha_ia');
+      expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'falha_ia', 'vic', {
+        intencao: 'duvida',
+      });
     });
 
     it('IA falha no meio: o que já saiu fica e a FRASE_EQUIPE vem depois', async () => {
@@ -254,7 +273,9 @@ describe('ChatService', () => {
       const texto = await consumir(service.responder(CONVERSA, 'oi'));
 
       expect(texto).toBe(`Deixa eu ver\n\n${FRASE_EQUIPE}`);
-      expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'falha_ia');
+      expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'falha_ia', 'vic', {
+        intencao: 'duvida',
+      });
     });
 
     it('resposta vazia: FRASE_EQUIPE e passa para pessoa', async () => {
@@ -263,7 +284,12 @@ describe('ChatService', () => {
       const texto = await consumir(service.responder(CONVERSA, 'oi'));
 
       expect(texto).toBe(FRASE_EQUIPE);
-      expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'resposta_vazia');
+      expect(pessoa.passar).toHaveBeenCalledWith(
+        CONVERSA,
+        'resposta_vazia',
+        'vic',
+        { intencao: 'duvida' },
+      );
     });
 
     it('IA respondeu a FRASE_EQUIPE: não repete a frase, mas passa para pessoa', async () => {
@@ -277,7 +303,12 @@ describe('ChatService', () => {
       );
 
       expect(texto).toBe(FRASE_EQUIPE);
-      expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'ia_pediu_equipe');
+      expect(pessoa.passar).toHaveBeenCalledWith(
+        CONVERSA,
+        'ia_pediu_equipe',
+        'vic',
+        { intencao: 'duvida' },
+      );
     });
   });
 
@@ -294,15 +325,89 @@ describe('ChatService', () => {
     expect(repo.gravarTroca).not.toHaveBeenCalled();
   });
 
-  it('grava os eventos mensagem_recebida e resposta_enviada (com duração)', async () => {
+  it('grava os eventos mensagem_recebida, intencao e resposta_enviada (com duração)', async () => {
     const { service, eventos } = montar([]);
 
     await consumir(service.responder(CONVERSA, 'oi'));
 
     const tipos = eventos.registrar.mock.calls.map((c) => c[0].tipo);
-    expect(tipos).toEqual(['mensagem_recebida', 'resposta_enviada']);
-    expect(eventos.registrar.mock.calls[1][0].duracaoMs).toBeGreaterThanOrEqual(
+    expect(tipos).toEqual([
+      'mensagem_recebida',
+      'intencao',
+      'resposta_enviada',
+    ]);
+    expect(eventos.registrar.mock.calls[2][0].duracaoMs).toBeGreaterThanOrEqual(
       0,
     );
+  });
+
+  describe('roteador', () => {
+    it.each([
+      ['problema', 'problema'],
+      ['pessoa', 'pessoa'],
+    ] as const)(
+      'intenção %s: FRASE_EQUIPE sem chamar a IA e passa para pessoa',
+      async (intencao, motivo) => {
+        const { modelo, service, pessoa } = montar([], undefined, {}, intencao);
+
+        const texto = await consumir(service.responder(CONVERSA, 'socorro'));
+
+        expect(texto).toBe(FRASE_EQUIPE);
+        expect(modelo.pedidos).toHaveLength(0);
+        expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, motivo, 'vic', {
+          intencao,
+        });
+      },
+    );
+
+    it('orçamento sem a HEX registrada: frase da HEX, sem IA, e passa para pessoa', async () => {
+      const { modelo, service, pessoa } = montar(
+        [],
+        undefined,
+        {},
+        'orcamento',
+      );
+
+      const texto = await consumir(
+        service.responder(CONVERSA, 'quero 100 chaveiros com minha logo'),
+      );
+
+      expect(texto).toBe(FRASE_PASSAGEM_HEX);
+      expect(modelo.pedidos).toHaveLength(0);
+      expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'orcamento', 'vic', {
+        intencao: 'orcamento',
+      });
+    });
+
+    it('compra vai para a VIC e a intenção é gravada com evento', async () => {
+      const { service, conversas, eventos, classificador } = montar(
+        [{ papel: 'user', texto: 'oi' }],
+        undefined,
+        { intencao: 'duvida' },
+        'compra',
+      );
+
+      const texto = await consumir(
+        service.responder(CONVERSA, 'quero um chaveiro'),
+      );
+
+      expect(texto).toBe('Oi, Ana!');
+      expect(classificador.classificar).toHaveBeenCalledWith(
+        [{ papel: 'user', texto: 'oi' }],
+        'quero um chaveiro',
+        'duvida',
+      );
+      expect(conversas.marcarIntencao).toHaveBeenCalledWith(
+        CONVERSA,
+        'compra',
+        'vic',
+      );
+      expect(eventos.registrar).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tipo: 'intencao',
+          dados: { intencao: 'compra', origem: 'ia' },
+        }),
+      );
+    });
   });
 });

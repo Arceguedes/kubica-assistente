@@ -8,12 +8,32 @@ não conhece nenhum SDK. Um teste de arquitetura garante isso.
 | Variável | Padrão | Para quê |
 |---|---|---|
 | `IA_PROVEDOR` | `anthropic` | `anthropic` ou `falso` (responde sem IA, sem gastar crédito) |
-| `IA_MODELO` | `claude-sonnet-5-5` | Modelo usado pelo adaptador anthropic |
+| `IA_MODELO` | `claude-sonnet-5-5` | Modelo dos agentes (adaptador anthropic) |
+| `IA_MODELO_RAPIDO` | `claude-haiku-5-5` | Classificador de intenção (mesma porta de IA) |
 | `VIC_ANTHROPIC_API_KEY` | - | Chave da VIC (só com `IA_PROVEDOR=anthropic`) |
 
 Ferramentas ficam em `src/ferramentas/` (uma por arquivo) e entram na VIC pelo
 `src/ferramentas/registro.ts`. Os argumentos delas vão para o log, por isso
 nunca podem ter dados pessoais.
+
+## Como uma mensagem anda
+
+1. `ChatService` (`src/chat`) recebe `{ conversaId, mensagem }` e garante a conversa (`src/conversas`).
+2. Conversa aguardando pessoa: o bot fica calado e a mensagem é guardada.
+3. 1ª resposta: o código manda o aviso de LGPD.
+4. O classificador (`src/roteador/classificador.ts`, modelo rápido) marca a intenção: `duvida`, `compra`, `orcamento`, `problema` ou `pessoa`. Se a IA falhar, valem as palavras-chave.
+5. O roteador (`src/roteador/roteador.ts`) escolhe o destino: `duvida` e `compra` vão para a VIC. `problema` e `pessoa` recebem a `FRASE_EQUIPE`, sem IA, e a conversa passa para pessoa. `orcamento` vai para a HEX quando ela existir; até lá, recebe a frase da HEX e passa para pessoa.
+6. Plano B: se a IA falhar, vier vazia ou passar de 3 ferramentas, a resposta é a `FRASE_EQUIPE` e a conversa passa para pessoa (`src/pessoa`).
+7. Cada passo grava um evento (`src/eventos`) para o painel.
+
+## Onde a HEX vai entrar
+
+A HEX (orçamentista) é um agente dentro deste serviço, não um serviço separado:
+
+1. Crie `src/agentes/hex/hex.agente.ts`: uma classe que estende `Agente` (`src/roteador/agente.ts`) com `nome = 'hex'`, o prompt dela e as ferramentas dela, usando `rodarLaco` (`src/ia/laco-ferramentas.ts`), como em `src/agentes/vic/vic.agente.ts`.
+2. Registre a HEX na lista de `AGENTES` em `src/agentes/agentes.module.ts`. O roteador passa a mandar `orcamento` para ela sozinho.
+
+Conversas, mensagens, eventos, passagem para pessoa, LGPD, plano B e, depois, pedidos e pagamentos são comuns e já servem para as duas. O teste de arquitetura impede que o código comum dependa de um agente e que um agente importe o outro.
 
 ## Trocar de IA
 

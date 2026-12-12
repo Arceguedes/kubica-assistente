@@ -1,10 +1,14 @@
-import { FRASE_EQUIPE, FRASE_PASSAGEM_HEX, SYSTEM_PROMPT } from './prompt.js';
+import { FRASE_EQUIPE, FRASE_PASSAGEM_HEX } from '../../frases.js';
+import { SYSTEM_PROMPT } from './prompt.js';
 
 describe('SYSTEM_PROMPT', () => {
   it('tem as quatro seções, nesta ordem', () => {
-    const posicoes = ['# Papel', '# Personalidade', '# Regras', '# Formato'].map(
-      (titulo) => SYSTEM_PROMPT.indexOf(titulo),
-    );
+    const posicoes = [
+      '# Papel',
+      '# Personalidade',
+      '# Regras',
+      '# Formato',
+    ].map((titulo) => SYSTEM_PROMPT.indexOf(titulo));
 
     expect(posicoes.every((p) => p >= 0)).toBe(true);
     expect(posicoes).toEqual([...posicoes].sort((a, b) => a - b));

@@ -1,24 +1,22 @@
 # kubica-assistente
 
-Monorepo simples (sem npm workspaces) com três projetos NestJS e a infra local.
+Monorepo simples (sem npm workspaces) com dois projetos NestJS e a infra local.
 
 | Serviço | Pasta          | Porta |
 | ------- | -------------- | ----- |
 | gateway | `gateway/`     | 3000  |
 | vic     | `services/vic` | 3001  |
-| hex     | `services/hex` | 3002  |
 
-A porta pode ser sobrescrita com a variável `PORT`.
+A porta pode ser sobrescrita com a variável `PORT`. A HEX (orçamentista) não é um serviço separado: ela vai entrar como mais um agente dentro de `services/vic` (veja o README da VIC).
 
 ## Como rodar
 
 ```bash
 cp .env.example .env          # preencha as chaves
-npm run install:all           # instala as dependências dos três projetos
+npm run install:all           # instala as dependências dos dois projetos
 
 npm run dev:gateway           # http://localhost:3000
 npm run dev:vic               # http://localhost:3001
-npm run dev:hex               # http://localhost:3002
 ```
 
 ## Webhook local

@@ -46,4 +46,15 @@ export class ConversasRepository {
       estado,
     ]);
   }
+
+  async marcarIntencao(
+    id: string,
+    intencao: string,
+    agente: string | null,
+  ): Promise<void> {
+    await this.pool.query(
+      'UPDATE conversas SET intencao = $2, agente = COALESCE($3, agente) WHERE id = $1',
+      [id, intencao, agente],
+    );
+  }
 }

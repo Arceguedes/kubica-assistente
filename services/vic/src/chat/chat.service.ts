@@ -4,44 +4,47 @@ import {
   type Canal,
 } from '../conversas/conversas.repository.js';
 import { EventosService } from '../eventos/eventos.service.js';
-import { RegistroFerramentas } from '../ferramentas/registro.js';
-import { rodarLaco, type FimLaco } from '../ia/laco-ferramentas.js';
-import { ModeloLinguagem, type Mensagem } from '../ia/modelo-linguagem.js';
+import { AVISO_LGPD, FRASE_EQUIPE } from '../frases.js';
+import type { FimLaco } from '../ia/laco-ferramentas.js';
+import type { Mensagem } from '../ia/modelo-linguagem.js';
 import {
   PessoaService,
   type MotivoPassagem,
 } from '../pessoa/pessoa.service.js';
-import { AVISO_LGPD, FRASE_EQUIPE, SYSTEM_PROMPT } from '../prompt.js';
+import { AGENTES, type Agente, type NomeAgente } from '../roteador/agente.js';
+import { Classificador } from '../roteador/classificador.js';
+import { rotear } from '../roteador/roteador.js';
 import { ChatRepository, type MensagemSalva } from './chat.repository.js';
-
-export const MAX_TOKENS = 600;
-export { MAX_RODADAS_FERRAMENTA } from '../ia/laco-ferramentas.js';
 
 export interface OpcoesResposta {
   canal?: Canal;
   contato?: string;
 }
 
+/**
+ * Entrada única de mensagens (POST /chat hoje, WhatsApp pelo gateway depois),
+ * igual para todos os agentes. Regras que ficam no código:
+ * aviso de LGPD na 1ª resposta, bot calado quando a conversa espera pessoa,
+ * roteamento pela intenção e plano B sem IA (falha, resposta vazia ou
+ * ferramenta demais → FRASE_EQUIPE e conversa passada para pessoa).
+ * Só texto vai para a cliente e para o banco.
+ */
 @Injectable()
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
+  private readonly agentes: Map<NomeAgente, Agente>;
 
   constructor(
     private readonly repo: ChatRepository,
-    @Inject(ModeloLinguagem) private readonly modelo: ModeloLinguagem,
-    @Inject(RegistroFerramentas)
-    private readonly ferramentas: RegistroFerramentas,
     private readonly conversas: ConversasRepository,
     private readonly eventos: EventosService,
     private readonly pessoa: PessoaService,
-  ) {}
+    private readonly classificador: Classificador,
+    @Inject(AGENTES) agentes: Agente[],
+  ) {
+    this.agentes = new Map(agentes.map((a) => [a.nome, a]));
+  }
 
-  /**
-   * Devolve a resposta aos pedaços (streaming). Regras que ficam no código:
-   * aviso de LGPD na 1ª resposta, bot pausado quando a conversa espera pessoa
-   * e plano B sem IA (falha, resposta vazia ou ferramenta demais → FRASE_EQUIPE
-   * e conversa passada para pessoa). Só texto vai para a cliente e o banco.
-   */
   async *responder(
     conversaId: string,
     mensagem: string,
@@ -68,46 +71,70 @@ export class ChatService {
     }
 
     const historico = await this.repo.ultimas(conversaId, 20);
-    let textoIa = '';
-    let fim: FimLaco | 'falha_ia' = 'ok';
-    try {
-      const laco = rodarLaco({
-        modelo: this.modelo,
-        sistema: SYSTEM_PROMPT,
-        mensagens: montarMensagens(historico, mensagem),
-        ferramentas: this.ferramentas,
-        maxTokens: MAX_TOKENS,
-        logger: this.logger,
-      });
-      for (;;) {
-        const passo = await laco.next();
-        if (passo.done) {
-          fim = passo.value;
-          break;
-        }
-        textoIa += passo.value;
-        yield passo.value;
-      }
-    } catch (err) {
-      fim = 'falha_ia';
-      this.logger.error(
-        `IA falhou na conversa ${conversaId}: ${err instanceof Error ? err.message : 'erro'}`,
-      );
-    }
-
-    const motivo = motivoPlanoB(fim, textoIa);
-    if (motivo && motivo !== 'ia_pediu_equipe') {
-      const frase = (textoIa.trim() ? '\n\n' : '') + FRASE_EQUIPE;
-      textoIa += frase;
-      yield frase;
-    }
-    resposta += textoIa;
-
-    await this.repo.gravarTroca(conversaId, mensagem, resposta);
-    if (!conversa.avisoLgpdEm) await this.conversas.marcarAvisoLgpd(conversaId);
-    if (motivo) await this.pessoa.passar(conversaId, motivo);
+    const { intencao, origem } = await this.classificador.classificar(
+      historico,
+      mensagem,
+      conversa.intencao,
+    );
+    const destino = rotear(intencao, [...this.agentes.keys()]);
+    const nomeAgente = destino.tipo === 'agente' ? destino.agente : null;
+    await this.conversas.marcarIntencao(conversaId, intencao, nomeAgente);
     await this.eventos.registrar({
       conversaId,
+      tipo: 'intencao',
+      agente: nomeAgente ?? 'vic',
+      dados: { intencao, origem },
+    });
+
+    let texto = '';
+    let motivo: MotivoPassagem | undefined;
+    const agente = nomeAgente ? this.agentes.get(nomeAgente) : undefined;
+    if (destino.tipo === 'pessoa' || !agente) {
+      // Problema, pedido de pessoa ou orçamento sem HEX: frase fixa, sem IA.
+      texto = destino.tipo === 'pessoa' ? destino.frase : FRASE_EQUIPE;
+      motivo = destino.tipo === 'pessoa' ? destino.motivo : 'falha_ia';
+      yield texto;
+    } else {
+      let fim: FimLaco | 'falha_ia' = 'ok';
+      try {
+        const passos = agente.responder({
+          conversaId,
+          mensagem,
+          mensagens: montarMensagens(historico, mensagem),
+        });
+        for (;;) {
+          const passo = await passos.next();
+          if (passo.done) {
+            fim = passo.value;
+            break;
+          }
+          texto += passo.value;
+          yield passo.value;
+        }
+      } catch (err) {
+        fim = 'falha_ia';
+        this.logger.error(
+          `IA falhou na conversa ${conversaId}: ${err instanceof Error ? err.message : 'erro'}`,
+        );
+      }
+      motivo = motivoPlanoB(fim, texto);
+      if (motivo && motivo !== 'ia_pediu_equipe') {
+        const frase = (texto.trim() ? '\n\n' : '') + FRASE_EQUIPE;
+        texto += frase;
+        yield frase;
+      }
+    }
+    resposta += texto;
+
+    const agenteFinal = nomeAgente ?? 'vic';
+    await this.repo.gravarTroca(conversaId, mensagem, resposta, agenteFinal);
+    if (!conversa.avisoLgpdEm) await this.conversas.marcarAvisoLgpd(conversaId);
+    if (motivo) {
+      await this.pessoa.passar(conversaId, motivo, agenteFinal, { intencao });
+    }
+    await this.eventos.registrar({
+      conversaId,
+      agente: agenteFinal,
       tipo: 'resposta_enviada',
       duracaoMs: Date.now() - inicio,
     });
@@ -117,12 +144,12 @@ export class ChatService {
 /** Quando a conversa vai para pessoa (undefined = segue com o bot). */
 export function motivoPlanoB(
   fim: FimLaco | 'falha_ia',
-  textoIa: string,
+  texto: string,
 ): MotivoPassagem | undefined {
   if (fim === 'falha_ia') return 'falha_ia';
   if (fim === 'limite_ferramentas') return 'limite_ferramentas';
-  if (!textoIa.trim()) return 'resposta_vazia';
-  if (textoIa.trim() === FRASE_EQUIPE) return 'ia_pediu_equipe';
+  if (!texto.trim()) return 'resposta_vazia';
+  if (texto.trim() === FRASE_EQUIPE) return 'ia_pediu_equipe';
   return undefined;
 }
 

@@ -1,0 +1,7 @@
+/** Frases fixas, ditas pelo código (nunca geradas pela IA). Valem para todos os agentes. */
+export const FRASE_PASSAGEM_HEX =
+  'Isso é com a HEX, nossa orçamentista. Vou te passar pra ela!';
+export const FRASE_EQUIPE = 'Vou chamar a equipe da Kubica para te ajudar.';
+/** Vai pelo código na 1ª resposta de toda conversa (LGPD), nunca pela IA. */
+export const AVISO_LGPD =
+  'Oi! Eu sou a VIC, assistente virtual da Kubica. Uso seus dados só para este atendimento.';

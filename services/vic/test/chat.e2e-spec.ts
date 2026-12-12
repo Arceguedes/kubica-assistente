@@ -19,7 +19,7 @@ import {
   type PedidoConversa,
 } from './../src/ia/modelo-linguagem.js';
 import { LimpezaService } from './../src/lgpd/limpeza.service.js';
-import { AVISO_LGPD, FRASE_EQUIPE } from './../src/prompt.js';
+import { AVISO_LGPD, FRASE_EQUIPE } from './../src/frases.js';
 
 /** Modelo falso que cada teste reprograma (sem crédito). */
 class ModeloDeTeste extends ModeloLinguagem {
@@ -134,11 +134,13 @@ describe('Chat (e2e)', () => {
     );
     expect(evs.map((e) => e.tipo)).toEqual([
       'mensagem_recebida',
+      'intencao',
       'resposta_enviada',
       'mensagem_recebida',
+      'intencao',
       'resposta_enviada',
     ]);
-    expect(evs[1].duracao_ms).toBeGreaterThanOrEqual(0);
+    expect(evs[2].duracao_ms).toBeGreaterThanOrEqual(0);
   });
 
   it('IA falhou: FRASE_EQUIPE, conversa aguardando pessoa e bot calado depois', async () => {
@@ -165,6 +167,25 @@ describe('Chat (e2e)', () => {
       [conversaId],
     );
     expect(ultima).toEqual([{ papel: 'user', texto: 'alguém aí?' }]);
+  });
+
+  it('pedido de pessoa: FRASE_EQUIPE sem IA, intenção gravada e conversa aguardando pessoa', async () => {
+    const conversaId = nova();
+    modelo.roteiro(textoSimples('não devia aparecer'));
+
+    const r = await conversar(conversaId, 'quero falar com um atendente');
+
+    expect(r.text).toBe(`${AVISO_LGPD}\n\n${FRASE_EQUIPE}`);
+    const { rows } = await pool.query(
+      'SELECT intencao, estado FROM conversas WHERE id = $1',
+      [conversaId],
+    );
+    expect(rows).toEqual([{ intencao: 'pessoa', estado: 'aguardando_pessoa' }]);
+    const { rows: evs } = await pool.query(
+      `SELECT dados FROM eventos WHERE conversa_id = $1 AND tipo = 'intencao'`,
+      [conversaId],
+    );
+    expect(evs[0].dados).toEqual({ intencao: 'pessoa', origem: 'regra' });
   });
 
   it('limpeza LGPD apaga só conversas paradas há mais de 90 dias, com tudo junto', async () => {

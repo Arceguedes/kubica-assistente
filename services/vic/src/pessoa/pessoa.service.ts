@@ -10,7 +10,8 @@ export type MotivoPassagem =
   | 'limite_ferramentas'
   | 'ia_pediu_equipe'
   | 'problema'
-  | 'pessoa';
+  | 'pessoa'
+  | 'orcamento';
 
 /**
  * Passa a conversa para a equipe: pausa o bot, registra a passagem e avisa.
