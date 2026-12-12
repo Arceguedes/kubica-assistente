@@ -1,0 +1,32 @@
+{
+  "_leia_me": "Frete por UF em centavos inteiros (ex.: 1590 = R$ 15,90), usado pelo preparar_pedido (etapa 4). A documentação da Nuvemshop não confirma que o checkout do pedido rascunho calcula o frete, então o valor vem daqui. null = ainda não preenchido: a VIC não fecha pedido para essa UF.",
+  "freteCentavosPorUf": {
+    "AC": null,
+    "AL": null,
+    "AM": null,
+    "AP": null,
+    "BA": null,
+    "CE": null,
+    "DF": null,
+    "ES": null,
+    "GO": null,
+    "MA": null,
+    "MG": null,
+    "MS": null,
+    "MT": null,
+    "PA": null,
+    "PB": null,
+    "PE": null,
+    "PI": null,
+    "PR": null,
+    "RJ": null,
+    "RN": null,
+    "RO": null,
+    "RR": null,
+    "RS": null,
+    "SC": null,
+    "SE": null,
+    "SP": null,
+    "TO": null
+  }
+}

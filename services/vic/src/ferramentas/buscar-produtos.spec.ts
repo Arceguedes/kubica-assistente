@@ -1,0 +1,89 @@
+import { Catalogo, type Produto } from '../catalogo/catalogo.js';
+import { criarBuscarProdutos, MAX_OPCOES } from './buscar-produtos.js';
+import { ErroFerramenta } from './ferramenta.js';
+
+class CatalogoFixo extends Catalogo {
+  constructor(private readonly produtos: Produto[]) {
+    super();
+  }
+  buscar(_texto: string, limite: number) {
+    return Promise.resolve(this.produtos.slice(0, limite));
+  }
+  obter(id: string) {
+    return Promise.resolve(this.produtos.find((p) => p.id === id));
+  }
+}
+
+const p = (id: string, ...estoques: (number | null)[]): Produto => ({
+  id,
+  nome: `Produto ${id}`,
+  variacoes: estoques.map((estoque, i) => ({
+    id: `${id}-${i}`,
+    nome: i === 0 ? '' : `Cor ${i}`,
+    precoCentavos: 3990 + i,
+    estoque,
+  })),
+});
+
+describe('buscar_produtos', () => {
+  const eventos = { registrar: vi.fn().mockResolvedValue(undefined) };
+  beforeEach(() => eventos.registrar.mockClear());
+
+  it('no máximo 3 produtos, nunca variação esgotada, preço formatado', async () => {
+    const f = criarBuscarProdutos(
+      new CatalogoFixo([
+        p('a', 0, 2),
+        p('b', 0),
+        p('c', null),
+        p('d', 1),
+        p('e', 5),
+      ]),
+      eventos,
+    );
+
+    const { produtos } = JSON.parse(
+      await f.executar({ busca: 'qualquer' }, { conversaId: 'c1' }),
+    );
+
+    expect(produtos).toHaveLength(MAX_OPCOES);
+    expect(produtos.map((x: { id: string }) => x.id)).toEqual(['a', 'c', 'd']);
+    expect(produtos[0].variacoes).toEqual([
+      { id: 'a-1', nome: 'Cor 1', preco: 'R$ 39,91' },
+    ]);
+    expect(produtos[1].variacoes).toEqual([
+      { id: 'c-0', nome: 'única', preco: 'R$ 39,90' },
+    ]);
+    expect(JSON.stringify(produtos)).not.toMatch(/estoque|precoCentavos|3990/);
+  });
+
+  it('grava o evento opcoes_mostradas com os ids', async () => {
+    const f = criarBuscarProdutos(new CatalogoFixo([p('a', 1)]), eventos);
+
+    await f.executar({ busca: 'x y' }, { conversaId: 'c1' });
+
+    expect(eventos.registrar).toHaveBeenCalledWith({
+      conversaId: 'c1',
+      tipo: 'opcoes_mostradas',
+      dados: { produtos: ['a'] },
+    });
+  });
+
+  it('nada disponível: lista vazia com aviso e sem evento', async () => {
+    const f = criarBuscarProdutos(new CatalogoFixo([p('a', 0)]), eventos);
+
+    const r = JSON.parse(
+      await f.executar({ busca: 'x y' }, { conversaId: 'c1' }),
+    );
+
+    expect(r.produtos).toEqual([]);
+    expect(r.aviso).toContain('não invente');
+    expect(eventos.registrar).not.toHaveBeenCalled();
+  });
+
+  it('busca vazia é erro', async () => {
+    const f = criarBuscarProdutos(new CatalogoFixo([]), eventos);
+    await expect(f.executar({ busca: ' ' })).rejects.toBeInstanceOf(
+      ErroFerramenta,
+    );
+  });
+});

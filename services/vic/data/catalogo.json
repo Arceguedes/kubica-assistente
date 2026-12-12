@@ -1,0 +1,154 @@
+{
+  "_leia_me": "CATÁLOGO DE EXEMPLO para a demo (CATALOGO_PROVEDOR=arquivo). Troque pelos produtos, preços e estoques reais da Kubica, ou use CATALOGO_PROVEDOR=nuvemshop. Preço em centavos inteiros; estoque null = sem controle (sempre disponível).",
+  "produtos": [
+    {
+      "id": "chaveiro-pikachu",
+      "nome": "Chaveiro Pikachu",
+      "descricao": "Chaveiro impresso em 3D, 5 cm.",
+      "tags": [
+        "pokemon",
+        "anime",
+        "presente",
+        "amarelo"
+      ],
+      "variacoes": [
+        {
+          "id": "chaveiro-pikachu-amarelo",
+          "nome": "Amarelo",
+          "precoCentavos": 1990,
+          "estoque": 12
+        },
+        {
+          "id": "chaveiro-pikachu-glitter",
+          "nome": "Amarelo glitter",
+          "precoCentavos": 2490,
+          "estoque": 0
+        }
+      ]
+    },
+    {
+      "id": "chaveiro-pokebola",
+      "nome": "Chaveiro Pokébola",
+      "descricao": "Pokébola que abre e fecha, 4 cm.",
+      "tags": [
+        "pokemon",
+        "anime",
+        "presente"
+      ],
+      "variacoes": [
+        {
+          "id": "chaveiro-pokebola-vermelha",
+          "nome": "Vermelha",
+          "precoCentavos": 1790,
+          "estoque": 20
+        },
+        {
+          "id": "chaveiro-pokebola-azul",
+          "nome": "Azul",
+          "precoCentavos": 1790,
+          "estoque": 3
+        }
+      ]
+    },
+    {
+      "id": "fidget-cubo",
+      "nome": "Fidget Cubo Infinito",
+      "descricao": "Cubo dobrável para aliviar a ansiedade.",
+      "tags": [
+        "fidget",
+        "ansiedade",
+        "escritorio",
+        "presente"
+      ],
+      "variacoes": [
+        {
+          "id": "fidget-cubo-azul",
+          "nome": "Azul",
+          "precoCentavos": 3990,
+          "estoque": 8
+        },
+        {
+          "id": "fidget-cubo-preto",
+          "nome": "Preto",
+          "precoCentavos": 3990,
+          "estoque": 0
+        },
+        {
+          "id": "fidget-cubo-arco-iris",
+          "nome": "Arco-íris",
+          "precoCentavos": 4490,
+          "estoque": 5
+        }
+      ]
+    },
+    {
+      "id": "fidget-engrenagem",
+      "nome": "Fidget Engrenagem",
+      "descricao": "Engrenagens que giram juntas.",
+      "tags": [
+        "fidget",
+        "ansiedade",
+        "geek"
+      ],
+      "variacoes": [
+        {
+          "id": "fidget-engrenagem-cinza",
+          "nome": "Cinza",
+          "precoCentavos": 3490,
+          "estoque": null
+        }
+      ]
+    },
+    {
+      "id": "dragao-articulado",
+      "nome": "Dragão Articulado",
+      "descricao": "Dragão flexível impresso em uma peça, 30 cm.",
+      "tags": [
+        "dragao",
+        "fantasia",
+        "geek",
+        "presente",
+        "crianca"
+      ],
+      "variacoes": [
+        {
+          "id": "dragao-articulado-verde",
+          "nome": "Verde",
+          "precoCentavos": 5990,
+          "estoque": 4
+        },
+        {
+          "id": "dragao-articulado-roxo",
+          "nome": "Roxo",
+          "precoCentavos": 5990,
+          "estoque": 0
+        }
+      ]
+    },
+    {
+      "id": "suporte-controle",
+      "nome": "Suporte para Controle",
+      "descricao": "Suporte de mesa para controle de videogame.",
+      "tags": [
+        "gamer",
+        "videogame",
+        "geek",
+        "escritorio"
+      ],
+      "variacoes": [
+        {
+          "id": "suporte-controle-preto",
+          "nome": "Preto",
+          "precoCentavos": 2990,
+          "estoque": 10
+        },
+        {
+          "id": "suporte-controle-branco",
+          "nome": "Branco",
+          "precoCentavos": 2990,
+          "estoque": 6
+        }
+      ]
+    }
+  ]
+}

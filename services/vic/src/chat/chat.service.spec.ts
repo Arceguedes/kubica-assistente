@@ -12,6 +12,7 @@ import {
   textoSimples,
 } from '../ia/adaptadores/falso.modelo.js';
 import { VicAgente } from '../agentes/vic/vic.agente.js';
+import { ArquivoCatalogo } from '../catalogo/adaptadores/arquivo.catalogo.js';
 import { SYSTEM_PROMPT } from '../agentes/vic/prompt.js';
 import type { Classificador, Intencao } from '../roteador/classificador.js';
 import { AVISO_LGPD, FRASE_EQUIPE, FRASE_PASSAGEM_HEX } from '../frases.js';
@@ -53,7 +54,7 @@ function montar(
     eventos as unknown as EventosService,
     pessoa as unknown as PessoaService,
     classificador as unknown as Classificador,
-    [new VicAgente(modelo)],
+    [new VicAgente(modelo, new ArquivoCatalogo(), eventos)],
   );
   return { repo, modelo, service, conversas, eventos, pessoa, classificador };
 }
@@ -409,5 +410,44 @@ describe('ChatService', () => {
         }),
       );
     });
+  });
+
+  it('compra: buscar_produtos traz até 3 opções, sem esgotado, com preço formatado', async () => {
+    const modelo = new FalsoModelo([
+      chamada('t1', 'buscar_produtos', { busca: 'presente geek' }),
+      (pedido) => {
+        const r = pedido.mensagens.at(-1)!.partes[0];
+        if (r.tipo !== 'resultado_ferramenta') throw new Error('sem resultado');
+        const { produtos } = JSON.parse(r.conteudo) as {
+          produtos: {
+            nome: string;
+            variacoes: { nome: string; preco: string }[];
+          }[];
+        };
+        return textoSimples(
+          produtos
+            .map(
+              (p) =>
+                `${p.nome}: ${p.variacoes.map((v) => `${v.nome} ${v.preco}`).join(', ')}`,
+            )
+            .join(' | '),
+        );
+      },
+    ]);
+    const { service, eventos } = montar([], modelo, {}, 'compra');
+
+    const texto = await consumir(
+      service.responder(CONVERSA, 'um presente geek'),
+    );
+
+    expect(texto.split(' | ')).toHaveLength(3);
+    expect(texto).toContain('R$ ');
+    expect(texto).not.toMatch(/Roxo|Preto R\$ 39,90|glitter/);
+    expect(eventos.registrar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tipo: 'opcoes_mostradas',
+        conversaId: CONVERSA,
+      }),
+    );
   });
 });

@@ -7,7 +7,15 @@ import type { Ferramenta } from '../ia/modelo-linguagem.js';
  */
 export interface FerramentaExecutavel {
   definicao: Ferramenta;
-  executar(argumentos: Record<string, unknown>): Promise<string>;
+  executar(
+    argumentos: Record<string, unknown>,
+    contexto?: ContextoFerramenta,
+  ): Promise<string>;
+}
+
+/** O que o código (não o modelo) informa à ferramenta. */
+export interface ContextoFerramenta {
+  conversaId: string;
 }
 
 /** Erro esperado (ex.: argumento inválido): volta ao modelo com erro: true. */

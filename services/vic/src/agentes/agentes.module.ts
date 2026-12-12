@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { CatalogoModule } from '../catalogo/catalogo.module.js';
+import { EventosModule } from '../eventos/eventos.module.js';
 import { IaModule } from '../ia/ia.module.js';
 import { AGENTES, type Agente } from '../roteador/agente.js';
 import { VicAgente } from './vic/vic.agente.js';
@@ -9,7 +11,7 @@ import { VicAgente } from './vic/vic.agente.js';
  * "orcamento" para ela automaticamente.
  */
 @Module({
-  imports: [IaModule],
+  imports: [IaModule, CatalogoModule, EventosModule],
   providers: [
     VicAgente,
     {

@@ -1,4 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Catalogo } from '../../catalogo/catalogo.js';
+import { EventosService } from '../../eventos/eventos.service.js';
+import { criarBuscarProdutos } from '../../ferramentas/buscar-produtos.js';
 import { consultarPolitica } from '../../ferramentas/consultar-politica.js';
 import { consultarPrazo } from '../../ferramentas/consultar-prazo.js';
 import type { FerramentaExecutavel } from '../../ferramentas/ferramenta.js';
@@ -11,8 +14,15 @@ import { SYSTEM_PROMPT } from './prompt.js';
 export const MAX_TOKENS = 600;
 
 /** Ferramentas da VIC. */
-export function ferramentasDaVic(): FerramentaExecutavel[] {
-  return [consultarPrazo, consultarPolitica];
+export function ferramentasDaVic(
+  catalogo: Catalogo,
+  eventos: Pick<EventosService, 'registrar'>,
+): FerramentaExecutavel[] {
+  return [
+    consultarPrazo,
+    consultarPolitica,
+    criarBuscarProdutos(catalogo, eventos),
+  ];
 }
 
 /** VIC: atendente e vendedora. Só prompt e ferramentas; o resto é comum. */
@@ -24,13 +34,18 @@ export class VicAgente extends Agente {
 
   constructor(
     @Inject(ModeloLinguagem) private readonly modelo: ModeloLinguagem,
+    @Inject(Catalogo) catalogo: Catalogo,
+    @Inject(EventosService) eventos: Pick<EventosService, 'registrar'>,
   ) {
     super();
-    this.ferramentas = new RegistroFerramentas(ferramentasDaVic());
+    this.ferramentas = new RegistroFerramentas(
+      ferramentasDaVic(catalogo, eventos),
+    );
   }
 
   responder(entrada: EntradaAgente): AsyncGenerator<string, FimLaco> {
     return rodarLaco({
+      conversaId: entrada.conversaId,
       modelo: this.modelo,
       sistema: SYSTEM_PROMPT,
       mensagens: entrada.mensagens,

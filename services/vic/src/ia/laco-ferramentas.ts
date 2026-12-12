@@ -1,5 +1,8 @@
 import type { Logger } from '@nestjs/common';
-import { ErroFerramenta } from '../ferramentas/ferramenta.js';
+import {
+  ErroFerramenta,
+  type ContextoFerramenta,
+} from '../ferramentas/ferramenta.js';
 import type { RegistroFerramentas } from '../ferramentas/registro.js';
 import { mascararTelefones } from '../lgpd/mascarar.js';
 import type { Mensagem, ModeloLinguagem, Parte } from './modelo-linguagem.js';
@@ -11,6 +14,7 @@ export const MAX_RODADAS_FERRAMENTA = 3;
 export type FimLaco = 'ok' | 'limite_ferramentas';
 
 export interface PedidoLaco {
+  conversaId: string;
   modelo: ModeloLinguagem;
   sistema: string;
   /** Histórico + mensagem nova. O laço acrescenta as rodadas de ferramenta. */
@@ -29,7 +33,15 @@ export interface PedidoLaco {
 export async function* rodarLaco(
   pedido: PedidoLaco,
 ): AsyncGenerator<string, FimLaco, void> {
-  const { modelo, sistema, mensagens, ferramentas, maxTokens, logger } = pedido;
+  const {
+    conversaId,
+    modelo,
+    sistema,
+    mensagens,
+    ferramentas,
+    maxTokens,
+    logger,
+  } = pedido;
   const maxRodadas = pedido.maxRodadas ?? MAX_RODADAS_FERRAMENTA;
   const definicoes = ferramentas.definicoes();
 
@@ -62,7 +74,7 @@ export async function* rodarLaco(
     mensagens.push({ papel: 'assistente', partes });
     const resultados: Parte[] = [];
     for (const c of chamadas) {
-      resultados.push(await executar(c, ferramentas, logger));
+      resultados.push(await executar(c, ferramentas, logger, { conversaId }));
     }
     mensagens.push({ papel: 'usuario', partes: resultados });
   }
@@ -72,6 +84,7 @@ async function executar(
   chamada: Extract<Parte, { tipo: 'chamada_ferramenta' }>,
   ferramentas: RegistroFerramentas,
   logger: Logger,
+  contexto: ContextoFerramenta,
 ): Promise<Parte> {
   const { id, nome, argumentos } = chamada;
   // Ferramentas não recebem dados pessoais; ainda assim, telefone sai mascarado.
@@ -88,7 +101,7 @@ async function executar(
     };
   }
   try {
-    const conteudo = await ferramenta.executar(argumentos);
+    const conteudo = await ferramenta.executar(argumentos, contexto);
     return { tipo: 'resultado_ferramenta', id, conteudo };
   } catch (err) {
     if (!(err instanceof ErroFerramenta)) {

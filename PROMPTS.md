@@ -50,7 +50,7 @@ PREPARAR PARA A HEX (orçamentista, entra depois): o plano deve deixar a entrada
 
 **Data:** 2026-12-12
 
-**Resultado:** em andamento (uma linha por etapa abaixo).
+**Resultado:** deu certo nas etapas 0 a 3 (detalhes abaixo). Pendências da Kubica: preencher `data/politicas.json` e `data/fretes.json` e trocar o catálogo de exemplo.
 
 ```text
 Aprovado, com estas decisões:
@@ -83,3 +83,4 @@ Faça agora as etapas 0 a 3, uma por vez. Ao fim de cada uma: testes, commit, pu
 - **Etapa 0** (merge do feat/vic-ia-porta e do feat/gateway-webhook na main + push): deu certo; lint, typecheck e testes passaram na VIC (29) e no gateway (2), sem conflito.
 - **Etapa 1** (conversas, eventos, LGPD e plano B): deu certo; `vic_mensagens` virou `mensagens`, aviso de LGPD e plano B ficam no código, job de 90 dias; 39 unitários + 6 e2e com Postgres, sem crédito. `@nestjs/schedule` 12.0.4 conferido pelos tipos instalados (`@Cron` com `timeZone`).
 - **Etapa 2** (classificador, roteador e dúvidas): deu certo; intenção com claude-haiku-5-5 (`IA_MODELO_RAPIDO`) e palavras-chave como plano B, contrato `Agente` + roteador (orçamento vai para a HEX quando ela existir), `consultar_politica`, `services/hex` apagado; 62 unitários + 7 e2e. Atenção: `data/politicas.json` está vazio de propósito (política não se inventa); até a Kubica preencher, a VIC chama a equipe nesses temas. Anthropic conferida na referência oficial da API (skill claude-api): claude-haiku-5-5 aceita `effort`, o raciocínio vem ligado e o modelo responde em texto livre (não forçamos ferramenta).
+- **Etapa 3** (catálogo): deu certo; porta `Catalogo` com adaptadores `arquivo` (padrão, `data/catalogo.json` de EXEMPLO) e `nuvemshop` (API 2025-03, testado só com fetch simulado); `buscar_produtos` devolve no máximo 3 opções, sem variação esgotada e com preço formatado pelo código; `data/fretes.json` criado com valores vazios (a documentação não confirma o frete no checkout do rascunho); 93 unitários + 7 e2e.

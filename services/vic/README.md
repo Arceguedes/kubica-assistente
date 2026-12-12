@@ -10,6 +10,8 @@ não conhece nenhum SDK. Um teste de arquitetura garante isso.
 | `IA_PROVEDOR` | `anthropic` | `anthropic` ou `falso` (responde sem IA, sem gastar crédito) |
 | `IA_MODELO` | `claude-sonnet-5-5` | Modelo dos agentes (adaptador anthropic) |
 | `IA_MODELO_RAPIDO` | `claude-haiku-5-5` | Classificador de intenção (mesma porta de IA) |
+| `CATALOGO_PROVEDOR` | `arquivo` | `arquivo` (`data/catalogo.json`, exemplo) ou `nuvemshop` |
+| `NUVEMSHOP_LOJA_ID`, `NUVEMSHOP_TOKEN`, `NUVEMSHOP_USER_AGENT` | - | Só com `CATALOGO_PROVEDOR=nuvemshop` |
 | `VIC_ANTHROPIC_API_KEY` | - | Chave da VIC (só com `IA_PROVEDOR=anthropic`) |
 
 Ferramentas ficam em `src/ferramentas/` (uma por arquivo) e entram na VIC pelo
@@ -34,6 +36,17 @@ A HEX (orçamentista) é um agente dentro deste serviço, não um serviço separ
 2. Registre a HEX na lista de `AGENTES` em `src/agentes/agentes.module.ts`. O roteador passa a mandar `orcamento` para ela sozinho.
 
 Conversas, mensagens, eventos, passagem para pessoa, LGPD, plano B e, depois, pedidos e pagamentos são comuns e já servem para as duas. O teste de arquitetura impede que o código comum dependa de um agente e que um agente importe o outro.
+
+## Dados em `data/`
+
+| Arquivo | Para quê | Situação |
+|---|---|---|
+| `prazos.json` | Produção + envio por UF (`consultar_prazo`) | Preenchido |
+| `politicas.json` | Trocas, cuidados e envio (`consultar_politica`) | **Vazio:** a Kubica preenche; tema vazio faz a VIC chamar a equipe |
+| `catalogo.json` | Catálogo do adaptador `arquivo` (`buscar_produtos`) | **Exemplo para a demo:** troque pelos produtos reais |
+| `fretes.json` | Frete por UF em centavos (pedido, etapa 4) | **Vazio:** a Kubica preenche |
+
+Trocar o catálogo segue o mesmo caminho da IA: adaptador novo em `src/catalogo/adaptadores/` + `CATALOGO_PROVEDOR` no `.env`.
 
 ## Trocar de IA
 
