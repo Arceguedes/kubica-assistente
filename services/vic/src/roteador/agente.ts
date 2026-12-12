@@ -1,3 +1,4 @@
+import type { SaidaConversa } from '../ferramentas/ferramenta.js';
 import type { FimLaco } from '../ia/laco-ferramentas.js';
 import type { Mensagem } from '../ia/modelo-linguagem.js';
 
@@ -9,6 +10,8 @@ export interface EntradaAgente {
   mensagem: string;
   /** Histórico já no formato da porta de IA, terminando na mensagem nova. */
   mensagens: Mensagem[];
+  /** Texto e botões montados pelo código, enviados depois da resposta. */
+  saida: SaidaConversa;
 }
 
 /**

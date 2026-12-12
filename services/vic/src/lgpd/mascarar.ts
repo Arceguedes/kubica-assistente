@@ -8,7 +8,37 @@ export function mascarar(valor: string | null | undefined): string {
   );
 }
 
-/** Mascara qualquer sequência com cara de telefone ou wa_id dentro de um texto. */
+/** "ana.silva@gmail.com" → "a***@g***.com". */
+export function mascararEmail(email: string | null | undefined): string {
+  if (!email) return '';
+  const [local, dominio = ''] = email.split('@');
+  const ponto = dominio.lastIndexOf('.');
+  const fim = ponto > 0 ? dominio.slice(ponto) : '';
+  return `${local.slice(0, 1)}***@${dominio.slice(0, 1)}***${fim}`;
+}
+
+const EMAIL = /[^\s"'<>@,;:]+@[^\s"'<>@,;:]+\.[a-z]{2,}/gi;
+const TELEFONE = /\+?\d[\d\s().-]{7,}\d/g;
+
+/** Mascara qualquer telefone, wa_id ou e-mail dentro de um texto. */
 export function mascararTelefones(texto: string): string {
-  return texto.replace(/\+?\d[\d\s().-]{7,}\d/g, (trecho) => mascarar(trecho));
+  return texto
+    .replace(EMAIL, (e) => mascararEmail(e))
+    .replace(TELEFONE, (trecho) => mascarar(trecho));
+}
+
+/** JSON dos argumentos para log: campos pessoais viram "***" (e-mail mascarado). */
+export function mascararArgumentos(
+  argumentos: Record<string, unknown>,
+  camposPessoais: readonly string[],
+): string {
+  const copia: Record<string, unknown> = { ...argumentos };
+  for (const campo of camposPessoais) {
+    if (copia[campo] === undefined) continue;
+    copia[campo] =
+      typeof copia[campo] === 'string' && copia[campo].includes('@')
+        ? mascararEmail(copia[campo])
+        : '***';
+  }
+  return mascararTelefones(JSON.stringify(copia));
 }

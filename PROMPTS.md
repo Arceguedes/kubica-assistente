@@ -84,3 +84,26 @@ Faça agora as etapas 0 a 3, uma por vez. Ao fim de cada uma: testes, commit, pu
 - **Etapa 1** (conversas, eventos, LGPD e plano B): deu certo; `vic_mensagens` virou `mensagens`, aviso de LGPD e plano B ficam no código, job de 90 dias; 39 unitários + 6 e2e com Postgres, sem crédito. `@nestjs/schedule` 12.0.4 conferido pelos tipos instalados (`@Cron` com `timeZone`).
 - **Etapa 2** (classificador, roteador e dúvidas): deu certo; intenção com claude-haiku-5-5 (`IA_MODELO_RAPIDO`) e palavras-chave como plano B, contrato `Agente` + roteador (orçamento vai para a HEX quando ela existir), `consultar_politica`, `services/hex` apagado; 62 unitários + 7 e2e. Atenção: `data/politicas.json` está vazio de propósito (política não se inventa); até a Kubica preencher, a VIC chama a equipe nesses temas. Anthropic conferida na referência oficial da API (skill claude-api): claude-haiku-5-5 aceita `effort`, o raciocínio vem ligado e o modelo responde em texto livre (não forçamos ferramenta).
 - **Etapa 3** (catálogo): deu certo; porta `Catalogo` com adaptadores `arquivo` (padrão, `data/catalogo.json` de EXEMPLO) e `nuvemshop` (API 2025-03, testado só com fetch simulado); `buscar_produtos` devolve no máximo 3 opções, sem variação esgotada e com preço formatado pelo código; `data/fretes.json` criado com valores vazios (a documentação não confirma o frete no checkout do rascunho); 93 unitários + 7 e2e.
+
+---
+
+## Prompt 3 - Etapas 4 a 7
+
+**Data:** 2026-12-12
+
+**Resultado:** em andamento (uma linha por etapa abaixo).
+
+```text
+Ótimo trabalho. Agora siga com as etapas 4 a 7, uma por vez. Ao fim de cada uma: testes, commit, push na main, uma linha no PROMPTS.md e um resumo de 2 linhas. Não pare entre as etapas, só se der erro que precise de mim. No fim, resuma em até 5 linhas.
+
+Já conferi a documentação do pedido rascunho (https://tiendanube.github.io/api-documentation/resources/draft-order). Use e confirme:
+- POST /draft_orders exige contact_name, contact_lastname, contact_email, payment_status ("unpaid") e products (variant_id e quantity). contact_phone é opcional: não mande.
+- O frete vai no campo opcional shipping, com cost. A documentação não diz se o checkout calcula o frete, então use o valor do data/fretes.json pela UF e mostre o frete no resumo. UF sem valor → "frete a combinar" e cost 0.
+- POST /draft_orders/{id}/confirm converte o rascunho em pedido; chame só depois de pago e explique no resumo final como ficou.
+Antes do botão "Gerar link", a VIC pede só nome, sobrenome, e-mail e o estado (UF), uma pergunta por mensagem; o código valida o e-mail e o mascara nos logs, como o telefone.
+A loja está pausada até 03/01/2027: PAGAMENTO_PROVEDOR=falso é o padrão até eu trocar.
+```
+
+### Etapas
+
+- **Etapa 4** (pedido e resumo): deu certo; tabelas `pedidos` e `pedido_itens`, `preparar_pedido` confere preço e estoque no catálogo e frete no `data/fretes.json` (UF sem valor = "frete a combinar", 0), o código monta o resumo e o botão "Gerar link" e o modelo não recebe nenhum valor; e-mail validado; nome, sobrenome e e-mail mascarados no log; a limpeza de 90 dias apaga só o contato do pedido; 108 unitários + 8 e2e.

@@ -4,6 +4,7 @@ import {
   type Canal,
 } from '../conversas/conversas.repository.js';
 import { EventosService } from '../eventos/eventos.service.js';
+import { SaidaConversa, type Acao } from '../ferramentas/ferramenta.js';
 import { AVISO_LGPD, FRASE_EQUIPE } from '../frases.js';
 import type { FimLaco } from '../ia/laco-ferramentas.js';
 import type { Mensagem } from '../ia/modelo-linguagem.js';
@@ -88,6 +89,7 @@ export class ChatService {
 
     let texto = '';
     let motivo: MotivoPassagem | undefined;
+    const saida = new SaidaConversa();
     const agente = nomeAgente ? this.agentes.get(nomeAgente) : undefined;
     if (destino.tipo === 'pessoa' || !agente) {
       // Problema, pedido de pessoa ou orçamento sem HEX: frase fixa, sem IA.
@@ -101,6 +103,7 @@ export class ChatService {
           conversaId,
           mensagem,
           mensagens: montarMensagens(historico, mensagem),
+          saida,
         });
         for (;;) {
           const passo = await passos.next();
@@ -117,11 +120,19 @@ export class ChatService {
           `IA falhou na conversa ${conversaId}: ${err instanceof Error ? err.message : 'erro'}`,
         );
       }
-      motivo = motivoPlanoB(fim, texto);
+      motivo = motivoPlanoB(fim, texto, saida);
       if (motivo && motivo !== 'ia_pediu_equipe') {
         const frase = (texto.trim() ? '\n\n' : '') + FRASE_EQUIPE;
         texto += frase;
         yield frase;
+      } else {
+        // Resumo e botões montados pelo código vão depois do texto da IA.
+        const extra = [...saida.anexos, ...saida.acoes.map(textoDaAcao)];
+        if (extra.length > 0) {
+          const bloco = (texto.trim() ? '\n\n' : '') + extra.join('\n\n');
+          texto += bloco;
+          yield bloco;
+        }
       }
     }
     resposta += texto;
@@ -145,10 +156,11 @@ export class ChatService {
 export function motivoPlanoB(
   fim: FimLaco | 'falha_ia',
   texto: string,
+  saida?: SaidaConversa,
 ): MotivoPassagem | undefined {
   if (fim === 'falha_ia') return 'falha_ia';
   if (fim === 'limite_ferramentas') return 'limite_ferramentas';
-  if (!texto.trim()) return 'resposta_vazia';
+  if (!texto.trim() && !saida?.anexos.length) return 'resposta_vazia';
   if (texto.trim() === FRASE_EQUIPE) return 'ia_pediu_equipe';
   return undefined;
 }
@@ -167,4 +179,12 @@ export function montarMensagens(
     })),
     { papel: 'usuario', partes: [{ tipo: 'texto', texto: mensagem }] },
   ];
+}
+
+/**
+ * Botão no canal api (curl): uma linha com a rota que o botão chama.
+ * No WhatsApp, o gateway transforma a ação em botão interativo.
+ */
+export function textoDaAcao(acao: Acao): string {
+  return `[${acao.titulo}] POST /pedidos/${acao.pedidoId}/confirmar`;
 }

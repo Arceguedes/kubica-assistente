@@ -13,6 +13,7 @@ import {
 } from '../ia/adaptadores/falso.modelo.js';
 import { VicAgente } from '../agentes/vic/vic.agente.js';
 import { ArquivoCatalogo } from '../catalogo/adaptadores/arquivo.catalogo.js';
+import type { PedidosService } from '../pedidos/pedidos.service.js';
 import { SYSTEM_PROMPT } from '../agentes/vic/prompt.js';
 import type { Classificador, Intencao } from '../roteador/classificador.js';
 import { AVISO_LGPD, FRASE_EQUIPE, FRASE_PASSAGEM_HEX } from '../frases.js';
@@ -25,6 +26,7 @@ function montar(
   modelo = new FalsoModelo([textoSimples('Oi, ', 'Ana!')]),
   conversa: Partial<Conversa> = {},
   intencao: Intencao = 'duvida',
+  pedidos?: Pick<PedidosService, 'preparar'>,
 ) {
   const repo = {
     ultimas: vi.fn().mockResolvedValue(historico),
@@ -54,7 +56,14 @@ function montar(
     eventos as unknown as EventosService,
     pessoa as unknown as PessoaService,
     classificador as unknown as Classificador,
-    [new VicAgente(modelo, new ArquivoCatalogo(), eventos)],
+    [
+      new VicAgente(
+        modelo,
+        new ArquivoCatalogo(),
+        eventos,
+        pedidos ?? { preparar: vi.fn() },
+      ),
+    ],
   );
   return { repo, modelo, service, conversas, eventos, pessoa, classificador };
 }
@@ -449,5 +458,66 @@ describe('ChatService', () => {
         conversaId: CONVERSA,
       }),
     );
+  });
+
+  it('pedido: frase curta da IA + resumo e botão montados pelo código', async () => {
+    const pedido = {
+      id: '11111111-2222-3333-4444-555555555555',
+      conversaId: CONVERSA,
+      agente: 'vic',
+      estado: 'resumo' as const,
+      uf: 'CE',
+      contato: { nome: 'Ana', sobrenome: 'Souza', email: 'ana@gmail.com' },
+      subtotalCentavos: 3990,
+      freteCentavos: 0,
+      freteACombinar: true,
+      totalCentavos: 3990,
+      itens: [
+        {
+          refProduto: 'fidget-cubo',
+          refVariacao: 'fidget-cubo-azul',
+          nome: 'Fidget Cubo Infinito',
+          variacao: 'Azul',
+          quantidade: 1,
+          precoUnitCentavos: 3990,
+        },
+      ],
+    };
+    const pedidos = { preparar: vi.fn().mockResolvedValue(pedido) };
+    const modelo = new FalsoModelo([
+      chamada('t1', 'preparar_pedido', {
+        itens: [
+          {
+            produto_id: 'fidget-cubo',
+            variacao_id: 'fidget-cubo-azul',
+            quantidade: 1,
+          },
+        ],
+        nome: 'Ana',
+        sobrenome: 'Souza',
+        email: 'ana@gmail.com',
+        uf: 'CE',
+      }),
+      textoSimples('Confere o resumo, por favor.'),
+    ]);
+    const { service, pessoa } = montar([], modelo, {}, 'compra', pedidos);
+
+    const texto = await consumir(service.responder(CONVERSA, 'ana@gmail.com'));
+
+    expect(texto).toBe(
+      [
+        'Confere o resumo, por favor.',
+        [
+          '*Resumo do pedido*',
+          '1. 1x Fidget Cubo Infinito (Azul): R$ 39,90',
+          'Subtotal: R$ 39,90',
+          'Frete para CE: a combinar',
+          '*Total: R$ 39,90 + frete a combinar*',
+          'Em nome de: Ana Souza (ana@gmail.com)',
+        ].join('\n'),
+        `[Gerar link] POST /pedidos/${pedido.id}/confirmar`,
+      ].join('\n\n'),
+    );
+    expect(pessoa.passar).not.toHaveBeenCalled();
   });
 });

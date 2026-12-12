@@ -3,6 +3,8 @@ import { Catalogo } from '../../catalogo/catalogo.js';
 import { EventosService } from '../../eventos/eventos.service.js';
 import { criarBuscarProdutos } from '../../ferramentas/buscar-produtos.js';
 import { consultarPolitica } from '../../ferramentas/consultar-politica.js';
+import { criarPrepararPedido } from '../../ferramentas/preparar-pedido.js';
+import { PedidosService } from '../../pedidos/pedidos.service.js';
 import { consultarPrazo } from '../../ferramentas/consultar-prazo.js';
 import type { FerramentaExecutavel } from '../../ferramentas/ferramenta.js';
 import { RegistroFerramentas } from '../../ferramentas/registro.js';
@@ -17,11 +19,13 @@ export const MAX_TOKENS = 600;
 export function ferramentasDaVic(
   catalogo: Catalogo,
   eventos: Pick<EventosService, 'registrar'>,
+  pedidos: Pick<PedidosService, 'preparar'>,
 ): FerramentaExecutavel[] {
   return [
     consultarPrazo,
     consultarPolitica,
     criarBuscarProdutos(catalogo, eventos),
+    criarPrepararPedido(pedidos, eventos, 'vic'),
   ];
 }
 
@@ -36,10 +40,11 @@ export class VicAgente extends Agente {
     @Inject(ModeloLinguagem) private readonly modelo: ModeloLinguagem,
     @Inject(Catalogo) catalogo: Catalogo,
     @Inject(EventosService) eventos: Pick<EventosService, 'registrar'>,
+    @Inject(PedidosService) pedidos: Pick<PedidosService, 'preparar'>,
   ) {
     super();
     this.ferramentas = new RegistroFerramentas(
-      ferramentasDaVic(catalogo, eventos),
+      ferramentasDaVic(catalogo, eventos, pedidos),
     );
   }
 
@@ -52,6 +57,7 @@ export class VicAgente extends Agente {
       ferramentas: this.ferramentas,
       maxTokens: MAX_TOKENS,
       logger: this.logger,
+      saida: entrada.saida,
     });
   }
 }

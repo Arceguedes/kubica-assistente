@@ -2,9 +2,11 @@ import type { Logger } from '@nestjs/common';
 import {
   ErroFerramenta,
   type ContextoFerramenta,
+  type FerramentaExecutavel,
+  type SaidaConversa,
 } from '../ferramentas/ferramenta.js';
 import type { RegistroFerramentas } from '../ferramentas/registro.js';
-import { mascararTelefones } from '../lgpd/mascarar.js';
+import { mascararArgumentos } from '../lgpd/mascarar.js';
 import type { Mensagem, ModeloLinguagem, Parte } from './modelo-linguagem.js';
 
 /** No máximo 3 execuções de ferramenta por resposta (regra no código). */
@@ -23,6 +25,8 @@ export interface PedidoLaco {
   maxTokens: number;
   logger: Logger;
   maxRodadas?: number;
+  /** Onde as ferramentas põem texto e botões montados pelo código. */
+  saida?: SaidaConversa;
 }
 
 /**
@@ -74,7 +78,12 @@ export async function* rodarLaco(
     mensagens.push({ papel: 'assistente', partes });
     const resultados: Parte[] = [];
     for (const c of chamadas) {
-      resultados.push(await executar(c, ferramentas, logger, { conversaId }));
+      resultados.push(
+        await executar(c, ferramentas, logger, {
+          conversaId,
+          saida: pedido.saida,
+        }),
+      );
     }
     mensagens.push({ papel: 'usuario', partes: resultados });
   }
@@ -87,11 +96,8 @@ async function executar(
   contexto: ContextoFerramenta,
 ): Promise<Parte> {
   const { id, nome, argumentos } = chamada;
-  // Ferramentas não recebem dados pessoais; ainda assim, telefone sai mascarado.
-  logger.log(
-    `ferramenta ${nome} ${mascararTelefones(JSON.stringify(argumentos))}`,
-  );
   const ferramenta = ferramentas.buscar(nome);
+  logger.log(`ferramenta ${nome} ${paraLog(argumentos, ferramenta)}`);
   if (!ferramenta) {
     return {
       tipo: 'resultado_ferramenta',
@@ -119,4 +125,12 @@ async function executar(
       erro: true,
     };
   }
+}
+
+/** Argumentos para o log, sem dado pessoal (campos marcados, telefone e e-mail). */
+export function paraLog(
+  argumentos: Record<string, unknown>,
+  ferramenta?: FerramentaExecutavel,
+): string {
+  return mascararArgumentos(argumentos, ferramenta?.camposPessoais ?? []);
 }

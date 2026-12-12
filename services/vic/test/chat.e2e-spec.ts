@@ -9,6 +9,7 @@ import type pg from 'pg';
 import { AppModule } from './../src/app.module.js';
 import { PG_POOL } from './../src/database/database.module.js';
 import {
+  chamada,
   FalsoModelo,
   textoSimples,
   type Rodada,
@@ -66,6 +67,9 @@ describe('Chat (e2e)', () => {
 
   afterAll(async () => {
     if (conversas.length) {
+      await pool.query('DELETE FROM pedidos WHERE conversa_id = ANY($1)', [
+        conversas,
+      ]);
       await pool.query('DELETE FROM conversas WHERE id = ANY($1)', [conversas]);
     }
     await app.close();
@@ -188,6 +192,59 @@ describe('Chat (e2e)', () => {
     expect(evs[0].dados).toEqual({ intencao: 'pessoa', origem: 'regra' });
   });
 
+  it('compra: preparar_pedido grava pedido e itens e manda resumo + botão', async () => {
+    const conversaId = nova();
+    modelo.roteiro(
+      chamada('t1', 'preparar_pedido', {
+        itens: [
+          {
+            produto_id: 'chaveiro-pikachu',
+            variacao_id: 'chaveiro-pikachu-amarelo',
+            quantidade: 2,
+          },
+        ],
+        nome: 'Ana',
+        sobrenome: 'Souza',
+        email: 'ana@exemplo.com',
+        uf: 'PE',
+      }),
+      textoSimples('Confere o resumo, por favor.'),
+    );
+
+    const r = await conversar(conversaId, 'quero 2 chaveiros pikachu amarelos');
+
+    const { rows } = await pool.query(
+      `SELECT id, estado, uf, subtotal_centavos, frete_centavos, frete_a_combinar,
+              total_centavos, contato_email
+         FROM pedidos WHERE conversa_id = $1`,
+      [conversaId],
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      estado: 'resumo',
+      uf: 'PE',
+      subtotal_centavos: 3980,
+      frete_centavos: 0,
+      frete_a_combinar: true,
+      total_centavos: 3980,
+      contato_email: 'ana@exemplo.com',
+    });
+    expect(r.text).toContain('*Total: R$ 39,80 + frete a combinar*');
+    expect(r.text).toContain(
+      `[Gerar link] POST /pedidos/${rows[0].id}/confirmar`,
+    );
+    const { rows: itens } = await pool.query(
+      'SELECT quantidade, preco_unit_centavos FROM pedido_itens WHERE pedido_id = $1',
+      [rows[0].id],
+    );
+    expect(itens).toEqual([{ quantidade: 2, preco_unit_centavos: 1990 }]);
+    const { rowCount } = await pool.query(
+      `SELECT 1 FROM eventos WHERE conversa_id = $1 AND tipo = 'resumo_pedido'`,
+      [conversaId],
+    );
+    expect(rowCount).toBe(1);
+  });
+
   it('limpeza LGPD apaga só conversas paradas há mais de 90 dias, com tudo junto', async () => {
     const antiga = nova();
     const recente = nova();
@@ -213,7 +270,31 @@ describe('Chat (e2e)', () => {
       );
     }
 
+    const pedidoAntigo = randomUUID();
+    await pool.query(
+      `INSERT INTO pedidos (id, conversa_id, uf, contato_nome, contato_sobrenome, contato_email,
+         subtotal_centavos, total_centavos)
+       VALUES ($1, $2, 'CE', 'Ana', 'Souza', 'ana@exemplo.com', 1990, 1990)`,
+      [pedidoAntigo, antiga],
+    );
+
     await app.get(LimpezaService).apagarAntigas();
+
+    const { rows: ped } = await pool.query(
+      `SELECT conversa_id, contato_nome, contato_sobrenome, contato_email, total_centavos
+         FROM pedidos WHERE id = $1`,
+      [pedidoAntigo],
+    );
+    expect(ped).toEqual([
+      {
+        conversa_id: null,
+        contato_nome: null,
+        contato_sobrenome: null,
+        contato_email: null,
+        total_centavos: 1990,
+      },
+    ]);
+    await pool.query('DELETE FROM pedidos WHERE id = $1', [pedidoAntigo]);
 
     for (const tabela of ['mensagens', 'eventos', 'passagens_pessoa']) {
       const { rows } = await pool.query(
