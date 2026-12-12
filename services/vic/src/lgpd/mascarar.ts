@@ -27,18 +27,42 @@ export function mascararTelefones(texto: string): string {
     .replace(TELEFONE, (trecho) => mascarar(trecho));
 }
 
-/** JSON dos argumentos para log: campos pessoais viram "***" (e-mail mascarado). */
+/** Campos de contato: sempre mascarados, venha o nome que vier no argumento. */
+const CAMPO_CONTATO =
+  /^(?:.*_)?(?:telefone|phone|celular|whatsapp|wa_?id|e_?mail|nome|nome_completo|sobrenome|contato)$/i;
+/** Ids (produto, variação, pedido): nunca mascarados. */
+const CAMPO_ID = /^(?:id|.*_id|.*Id)$/;
+
+function mascararValor(
+  chave: string,
+  valor: unknown,
+  pessoais: readonly string[],
+): unknown {
+  if (typeof valor === 'string') {
+    if (pessoais.includes(chave) || CAMPO_CONTATO.test(chave)) {
+      return valor.includes('@') ? mascararEmail(valor) : '***';
+    }
+    if (CAMPO_ID.test(chave)) return valor;
+    // Texto livre: telefone ou e-mail digitado no meio sai mascarado.
+    return mascararTelefones(valor);
+  }
+  if (Array.isArray(valor))
+    return valor.map((v) => mascararValor(chave, v, pessoais));
+  if (valor && typeof valor === 'object') {
+    return Object.fromEntries(
+      Object.entries(valor).map(([k, v]) => [k, mascararValor(k, v, pessoais)]),
+    );
+  }
+  return valor;
+}
+
+/**
+ * JSON dos argumentos para log: só campos de contato (telefone, wa_id,
+ * e-mail, nome) são mascarados; ids de produto e variação ficam inteiros.
+ */
 export function mascararArgumentos(
   argumentos: Record<string, unknown>,
   camposPessoais: readonly string[],
 ): string {
-  const copia: Record<string, unknown> = { ...argumentos };
-  for (const campo of camposPessoais) {
-    if (copia[campo] === undefined) continue;
-    copia[campo] =
-      typeof copia[campo] === 'string' && copia[campo].includes('@')
-        ? mascararEmail(copia[campo])
-        : '***';
-  }
-  return mascararTelefones(JSON.stringify(copia));
+  return JSON.stringify(mascararValor('', argumentos, camposPessoais));
 }
