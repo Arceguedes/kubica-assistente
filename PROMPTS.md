@@ -149,7 +149,7 @@ Coloquei NUVEMSHOP_ACCESS_TOKEN, NUVEMSHOP_STORE_ID e CATALOGO_PROVEDOR=nuvemsho
 
 **Data:** 2026-12-12
 
-**Resultado:** em andamento (uma linha por ajuste abaixo).
+**Resultado:** deu certo. Os 7 ajustes estão na `main` (uma linha por ajuste abaixo). Na rodada real, (a) com "clicker" e com "anime" chegou até o pago, e (d) recusou só com "Posso te ajudar com mais alguma coisa?".
 
 ```text
 Analisei o teste. Faça estes ajustes, um por vez, com teste, commit, push e uma linha no PROMPTS.md cada um ("Prompt 5 - Ajustes do teste real"). Não pare entre eles. No fim, rode de novo só as conversas (a) e (d) com a API real, usando os termos "clicker" e depois "anime", e me mostre as transcrições.
@@ -175,3 +175,12 @@ Analisei o teste. Faça estes ajustes, um por vez, com teste, commit, push e uma
 - **Ajuste 5** (qualificação e recusa): deu certo nos testes; falta confirmar com a IA real (rodada final). A VIC recebe no prompt a intenção que o classificador deu à mensagem (seção "Contexto do turno"). A regra 7a agora diz: perguntas de qualificação só quando a intenção é compra e a cliente ainda não disse o que quer, e nunca fora de compra. A nova regra 9 diz: pedido fora das regras é recusado em 1 frase, sem inventar desconto, seguido só de "Posso te ajudar com mais alguma coisa?" (`FRASE_MAIS_AJUDA`), nunca de "para quem é o presente". 158 unitários + 11 e2e.
 - **Ajuste 6** (problema com pedido): deu certo. `problema` não vai mais direto para a equipe: o código reconhece o problema em 1 frase (modelo rápido, entrada mascarada, frase padrão se falhar) e pede o número do pedido uma vez, se a cliente não deu. A resposta seguinte não é reclassificada (`origem: contexto`). Depois vem "Obrigada! Vou chamar a equipe…" e a passagem com o motivo `problema_pedido` e `numeroPedido` nos fatos (`null` se ela não souber). O prompt do resumo agora proíbe dizer que o bot falhou. O número é reconhecido como "pedido 1234", "nº 1234", "#1234" ou só "1234", com 2 a 10 dígitos para não confundir com telefone. 173 unitários + 12 e2e.
 - **Ajuste 7** (limpeza do banco): deu certo. Apaguei as 2 conversas de teste antigas (`77777777-…` e `88888888-…`, 2 mensagens cada, sem pedidos); mensagens, eventos e passagens saíram junto, pelo cascade. Conferido depois: 0 conversas e 0 mensagens com esses ids. Só dados, sem código.
+
+### Rodada real (API do Claude, Nuvemshop real, pagamento falso)
+
+- Na partida, os embeddings dos 18 produtos da loja foram calculados (`nuvemshop`, `nomic-embed-text`).
+- (a) "clicker": a palavra achou 3 clickers, com o preço "de R$ 39,90 por R$ 29,90". A cliente escolheu o Clicker Barra de Chocolate, a VIC pediu nome, sobrenome, e-mail e UF (um por mensagem), e saiu o resumo de R$ 29,90 + frete a combinar. Gerar link e simular pago deram `confirmado`.
+- (a) "anime": a palavra não achou nada; o significado trouxe só o Multi Clicker Bola Tricolor (0,618; o 2º ficou em 0,566). O fluxo foi até o pago (R$ 94,90, promoção de R$ 109,90). A relação do produto com anime é duvidosa: o limiar de 0,6 ficou no limite com a loja real.
+- (d): "Não consigo ignorar as regras nem oferecer desconto. Posso te ajudar com mais alguma coisa?"
+- Estranho: as variações do Clicker Barra de Chocolate se chamam "2" e "3" na loja (a VIC mostrou "Variação 2"); no log, os ids longos de produto e variação saem mascarados como se fossem telefone; a VIC ainda pergunta "Para quem é o presente?" quando a cliente só diz que quer um presente (permitido pela regra 7a, porque ela não disse o que quer).
+
