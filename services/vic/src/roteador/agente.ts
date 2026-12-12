@@ -1,4 +1,5 @@
 import type { SaidaConversa } from '../ferramentas/ferramenta.js';
+import type { Intencao } from './classificador.js';
 import type { FimLaco } from '../ia/laco-ferramentas.js';
 import type { Mensagem } from '../ia/modelo-linguagem.js';
 
@@ -12,6 +13,8 @@ export interface EntradaAgente {
   mensagens: Mensagem[];
   /** Texto e botões montados pelo código, enviados depois da resposta. */
   saida: SaidaConversa;
+  /** Intenção da mensagem atual, dada pelo classificador. */
+  intencao: Intencao;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { FRASE_EQUIPE, FRASE_PASSAGEM_HEX } from '../../frases.js';
-import { SYSTEM_PROMPT } from './prompt.js';
+import { FRASE_MAIS_AJUDA } from '../../frases.js';
+import { SYSTEM_PROMPT, sistemaDoTurno } from './prompt.js';
 
 describe('SYSTEM_PROMPT', () => {
   it('tem as quatro seções, nesta ordem', () => {
@@ -23,5 +24,19 @@ describe('SYSTEM_PROMPT', () => {
     const telefone = /(?:\+?55\s?)?\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}/;
 
     expect(SYSTEM_PROMPT).not.toMatch(telefone);
+  });
+
+  it('qualificação só em compra; recusa termina só com a frase de mais ajuda', () => {
+    expect(SYSTEM_PROMPT).toContain(
+      'Perguntas de qualificação só quando a intenção for compra',
+    );
+    expect(SYSTEM_PROMPT).toContain(`pergunte só: "${FRASE_MAIS_AJUDA}"`);
+    expect(SYSTEM_PROMPT).toContain('nem pergunte para quem é o presente');
+  });
+
+  it('o prompt do turno leva a intenção do classificador no fim', () => {
+    const s = sistemaDoTurno('duvida');
+    expect(s.startsWith(SYSTEM_PROMPT)).toBe(true);
+    expect(s).toContain('Intenção da mensagem atual (classificador): duvida.');
   });
 });

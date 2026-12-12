@@ -11,3 +11,6 @@ export const fraseLink = (url: string) =>
   `Pronto! Aqui está o link para pagar: ${url}`;
 export const FRASE_PAGO =
   'Pagamento recebido! Seu pedido já está com a equipe da Kubica.';
+
+/** Única pergunta depois de uma recusa (nunca puxa assunto de compra). */
+export const FRASE_MAIS_AJUDA = 'Posso te ajudar com mais alguma coisa?';

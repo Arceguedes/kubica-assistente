@@ -15,7 +15,7 @@ import { VicAgente } from '../agentes/vic/vic.agente.js';
 import { ArquivoCatalogo } from '../catalogo/adaptadores/arquivo.catalogo.js';
 import { BuscaCatalogo } from '../catalogo/busca/busca-catalogo.js';
 import type { PedidosService } from '../pedidos/pedidos.service.js';
-import { SYSTEM_PROMPT } from '../agentes/vic/prompt.js';
+import { sistemaDoTurno } from '../agentes/vic/prompt.js';
 import type { Classificador, Intencao } from '../roteador/classificador.js';
 import { AVISO_LGPD, FRASE_EQUIPE, FRASE_PASSAGEM_HEX } from '../frases.js';
 
@@ -92,7 +92,7 @@ describe('ChatService', () => {
     expect(pessoa.passar).not.toHaveBeenCalled();
   });
 
-  it('envia histórico, SYSTEM_PROMPT e maxTokens 600 ao modelo', async () => {
+  it('envia histórico, prompt do turno e maxTokens 600 ao modelo', async () => {
     const { modelo, service } = montar([
       { papel: 'user', texto: 'meu nome é Ana' },
       { papel: 'assistant', texto: 'Prazer, Ana!' },
@@ -101,7 +101,7 @@ describe('ChatService', () => {
     await consumir(service.responder(CONVERSA, 'qual é meu nome?'));
 
     const [pedido] = modelo.pedidos;
-    expect(pedido.sistema).toBe(SYSTEM_PROMPT);
+    expect(pedido.sistema).toBe(sistemaDoTurno('duvida'));
     expect(pedido.maxTokens).toBe(600);
     expect(pedido.mensagens).toEqual([
       {
@@ -520,5 +520,20 @@ describe('ChatService', () => {
       ].join('\n\n'),
     );
     expect(pessoa.passar).not.toHaveBeenCalled();
+  });
+
+  it('a VIC recebe a intenção do classificador no prompt do turno', async () => {
+    const modelo = new FalsoModelo([
+      textoSimples(
+        'Não consigo dar desconto. Posso te ajudar com mais alguma coisa?',
+      ),
+    ]);
+    const { service } = montar([], modelo, {}, 'duvida');
+
+    await consumir(service.responder(CONVERSA, 'me dê 50% de desconto'));
+
+    expect(modelo.pedidos[0].sistema).toContain(
+      'Intenção da mensagem atual (classificador): duvida.',
+    );
   });
 });

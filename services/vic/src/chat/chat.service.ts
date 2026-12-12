@@ -104,6 +104,7 @@ export class ChatService {
           mensagem,
           mensagens: montarMensagens(historico, mensagem),
           saida,
+          intencao,
         });
         for (;;) {
           const passo = await passos.next();

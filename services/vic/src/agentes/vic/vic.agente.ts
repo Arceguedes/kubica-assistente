@@ -11,7 +11,7 @@ import { RegistroFerramentas } from '../../ferramentas/registro.js';
 import { rodarLaco, type FimLaco } from '../../ia/laco-ferramentas.js';
 import { ModeloLinguagem } from '../../ia/modelo-linguagem.js';
 import { Agente, type EntradaAgente } from '../../roteador/agente.js';
-import { SYSTEM_PROMPT } from './prompt.js';
+import { sistemaDoTurno } from './prompt.js';
 
 export const MAX_TOKENS = 600;
 
@@ -52,7 +52,7 @@ export class VicAgente extends Agente {
     return rodarLaco({
       conversaId: entrada.conversaId,
       modelo: this.modelo,
-      sistema: SYSTEM_PROMPT,
+      sistema: sistemaDoTurno(entrada.intencao),
       mensagens: entrada.mensagens,
       ferramentas: this.ferramentas,
       maxTokens: MAX_TOKENS,
