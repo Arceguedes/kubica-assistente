@@ -37,4 +37,16 @@ describe('escolherCatalogo (CATALOGO_PROVEDOR)', () => {
       'CATALOGO_PROVEDOR inválido: "shopify". Use um destes: arquivo, nuvemshop.',
     );
   });
+
+  it('aceita os nomes NUVEMSHOP_STORE_ID e NUVEMSHOP_ACCESS_TOKEN', () => {
+    expect(
+      escolherCatalogo(
+        config({
+          CATALOGO_PROVEDOR: 'nuvemshop',
+          NUVEMSHOP_STORE_ID: '1',
+          NUVEMSHOP_ACCESS_TOKEN: 't',
+        }),
+      ),
+    ).toBeInstanceOf(NuvemshopCatalogo);
+  });
 });

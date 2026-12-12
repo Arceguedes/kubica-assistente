@@ -74,8 +74,9 @@ export function configNuvemshop(
   get: (chave: string) => string | undefined,
   quem: string,
 ): ConfigNuvemshop {
-  const lojaId = get('NUVEMSHOP_LOJA_ID');
-  const token = get('NUVEMSHOP_TOKEN');
+  // Aceita também os nomes do app da Nuvemshop (store_id e access_token).
+  const lojaId = get('NUVEMSHOP_LOJA_ID') || get('NUVEMSHOP_STORE_ID');
+  const token = get('NUVEMSHOP_TOKEN') || get('NUVEMSHOP_ACCESS_TOKEN');
   if (!lojaId || !token) {
     throw new Error(
       `${quem} precisa de NUVEMSHOP_LOJA_ID e NUVEMSHOP_TOKEN (veja o .env.example)`,
