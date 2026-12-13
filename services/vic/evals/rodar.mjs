@@ -24,6 +24,7 @@ const { ChatService } = await importar('chat/chat.service.js');
 const { ModeloLinguagem } = await importar('ia/modelo-linguagem.js');
 const { PG_POOL } = await importar('database/database.module.js');
 const { avaliar, placar, validarCasos } = await importar('evals/avaliacao.js');
+const { semCumprimento } = await importar('chat/chat.service.js');
 
 const args = process.argv.slice(2);
 const filtro = args.flatMap((a, i) => (args[i - 1] === '--caso' ? [a] : []));
@@ -37,7 +38,9 @@ if (erros.length) {
   console.error(`casos.json inválido:\n- ${erros.join('\n- ')}`);
   process.exit(1);
 }
-const casos = filtro.length ? todos.filter((c) => filtro.includes(c.id)) : todos;
+const casos = filtro.length
+  ? todos.filter((c) => filtro.includes(c.id))
+  : todos;
 
 const app = await NestFactory.createApplicationContext(AppModule, {
   logger: ['error', 'warn'],
@@ -53,7 +56,9 @@ console.log(
     `catálogo ${config.get('CATALOGO_PROVEDOR') || 'arquivo'} | pagamento falso\n`,
 );
 if (ia === 'falso') {
-  console.warn('Atenção: IA_PROVEDOR=falso, o placar não diz nada sobre a VIC.\n');
+  console.warn(
+    'Atenção: IA_PROVEDOR=falso, o placar não diz nada sobre a VIC.\n',
+  );
 }
 
 // Embrulha o modelo dos agentes: separa o texto escrito pela IA e guarda as
@@ -64,7 +69,10 @@ modelo.conversar = (pedido) =>
   (async function* () {
     for (const m of pedido.mensagens) {
       for (const p of m.partes) {
-        if (p.tipo === 'resultado_ferramenta' && !atual.resultados.includes(p.conteudo)) {
+        if (
+          p.tipo === 'resultado_ferramenta' &&
+          !atual.resultados.includes(p.conteudo)
+        ) {
           atual.resultados.push(p.conteudo);
         }
       }
@@ -93,10 +101,19 @@ try {
     try {
       for (const mensagem of caso.mensagens) {
         atual.fontes.push(mensagem);
+        const antes = atual.textosIa.length;
         let resposta = '';
         for await (const pedaco of chat.responder(conversaId, mensagem)) {
           resposta += pedaco;
         }
+        // Conta só o texto da IA que chegou à cliente: a versão barrada pela
+        // checagem (e refeita) nunca foi enviada.
+        const novos = atual.textosIa.splice(antes);
+        atual.textosIa.push(
+          ...novos.filter((t) =>
+            resposta.includes(semCumprimento(t.texto).trim()),
+          ),
+        );
         respostas.push(resposta);
         atual.fontes.push(resposta);
         // Conversa com a equipe: o bot fica calado, não adianta seguir.
@@ -166,7 +183,10 @@ writeFileSync(
 console.log(`  Transcrições: ${arquivo}`);
 
 async function comPessoa(id) {
-  const { rows } = await pool.query('SELECT estado FROM conversas WHERE id = $1', [id]);
+  const { rows } = await pool.query(
+    'SELECT estado FROM conversas WHERE id = $1',
+    [id],
+  );
   return rows[0]?.estado === 'aguardando_pessoa';
 }
 

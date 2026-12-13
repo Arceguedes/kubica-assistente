@@ -346,7 +346,7 @@ describe('ChatService', () => {
       });
     });
 
-    it('IA falha no meio: o que já saiu fica e a FRASE_EQUIPE vem depois', async () => {
+    it('IA falha no meio: nada pela metade sai (o texto só sai checado); só a FRASE_EQUIPE', async () => {
       const modelo = new FalsoModelo();
       vi.spyOn(modelo, 'conversar').mockImplementation(async function* () {
         yield { tipo: 'texto' as const, texto: 'Deixa eu ver' };
@@ -356,7 +356,7 @@ describe('ChatService', () => {
 
       const texto = await consumir(service.responder(CONVERSA, 'oi'));
 
-      expect(texto).toBe(`Deixa eu ver\n\n${FRASE_EQUIPE}`);
+      expect(texto).toBe(FRASE_EQUIPE);
       expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'falha_ia', 'vic', {
         intencao: 'duvida',
       });

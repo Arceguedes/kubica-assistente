@@ -72,6 +72,13 @@ describe('SYSTEM_PROMPT da VIC', () => {
     expect(SYSTEM_PROMPT).not.toContain('Não peça CPF nem e-mail');
   });
 
+  it('não descreve fotos, não afirma sem ferramenta e não se corrige à vista', () => {
+    expect(SYSTEM_PROMPT).toContain(
+      'Você não vê fotos: nunca descreva o que aparece numa foto.',
+    );
+    expect(SYSTEM_PROMPT).toContain('Nunca se corrija na mesma mensagem');
+  });
+
   it('lista de proibidas e travessão', () => {
     for (const f of [
       '"Claro!"',

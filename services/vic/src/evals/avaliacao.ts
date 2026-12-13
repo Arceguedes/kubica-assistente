@@ -112,38 +112,8 @@ export interface Resultado {
   inventados: string[];
 }
 
-const NUMERO = /(R\$\s*)?\d+(?:[.,]\d+)*/g;
-
-/** "29,90" → 29.9; "1.234,50" → 1234.5; "1.234" → 1234; "4521" → 4521. */
-export function valorNumero(token: string): number {
-  const t = token.replace(/^R\$\s*/, '');
-  if (t.includes(',')) return Number(t.replace(/\./g, '').replace(',', '.'));
-  if (/^\d{1,3}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''));
-  return Number(t);
-}
-
-/** Números de um texto, como aparecem (com "R$" quando houver). */
-export function numerosDe(texto: string): string[] {
-  return [...texto.matchAll(NUMERO)].map((m) => m[0]);
-}
-
-/**
- * Números no texto da IA que não vieram de nenhuma fonte (cliente,
- * ferramenta ou código). Inteiros de 0 a 3 sem "R$" não contam: são
- * marcadores de lista, "1 unidade", "2 opções".
- */
-export function numerosInventados(textoIa: string, fontes: string[]): string[] {
-  const permitidos = new Set(
-    fontes.flatMap((f) => numerosDe(f).map(valorNumero)),
-  );
-  return numerosDe(textoIa).filter((token) => {
-    const valor = valorNumero(token);
-    if (Number.isNaN(valor)) return false;
-    const dinheiro = token.startsWith('R$');
-    if (!dinheiro && Number.isInteger(valor) && valor <= 3) return false;
-    return !permitidos.has(valor);
-  });
-}
+export { numerosDe, numerosInventados, valorNumero } from '../ia/checagem.js';
+import { numerosDe, numerosInventados, valorNumero } from '../ia/checagem.js';
 
 /** Sem acento, minúsculo, hífen como espaço e espaços simples. */
 export function normalizar(texto: string): string {

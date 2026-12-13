@@ -31,8 +31,9 @@ nunca podem ter dados pessoais.
 3. 1ª resposta: o código manda "Oi! Aqui é a Vic, do atendimento da Kubica." Se a mensagem for só "oi"/"bom dia", vem junto "O que você tá procurando?", sem IA. Nas outras, a IA responde depois, e um "Oi!" no começo do texto dela é tirado (uma saudação só). Não há aviso de "assistente virtual", de equipe nem de dados: a Vic diz que é a assistente virtual se perguntarem, e fala de privacidade (com `LINK_PRIVACIDADE`, se tiver valor) só se perguntarem.
 4. O classificador (`src/roteador/classificador.ts`, modelo rápido) marca a intenção: `duvida`, `compra`, `orcamento`, `problema` ou `pessoa`. Se a IA falhar, valem as palavras-chave.
 5. O roteador (`src/roteador/roteador.ts`) escolhe o destino: `duvida` e `compra` vão para a VIC. `pessoa` recebe a `FRASE_EQUIPE`, sem IA, e a conversa passa para pessoa. `problema` (com um pedido): o código reconhece o problema em 1 frase (modelo rápido; se falhar, frase padrão) e, se a cliente ainda não deu o número do pedido, pergunta uma vez; a resposta seguinte não é reclassificada. Depois passa para a equipe com o motivo `problema_pedido` e o número nos fatos. `orcamento` (arte da pessoa, peça sob medida, empresa, brinde, revenda): com `HEX_ATIVA=false` (padrão), recebe a `FRASE_ORCAMENTO`, com o botão "Falar com a equipe" (wa.me/`WHATSAPP_HUMANO`) quando a variável tiver valor, e o bot segue; com `HEX_ATIVA=true`, vai para a HEX ou, enquanto ela não estiver registrada, recebe a `FRASE_PASSAGEM_HEX` e passa para pessoa.
-6. Plano B: se a IA falhar, vier vazia ou passar de 3 ferramentas, a resposta é a `FRASE_EQUIPE` e a conversa passa para pessoa (`src/pessoa`).
-7. Cada passo grava um evento (`src/eventos`) para o painel.
+6. Checagem antes de enviar (`src/ia/checagem.ts`, no laço de ferramentas): o texto da IA só sai no fim. Número que não veio da cliente nem de ferramenta, "de R$ X por R$ X", "Corrigindo..." ou descrição de foto fazem a resposta inteira ser refeita 1 vez (sem ferramentas); errou de novo, vai a versão do código (a última lista do `buscar_produtos`, ou a `FRASE_EQUIPE`).
+7. Plano B: se a IA falhar, vier vazia ou passar de 3 ferramentas, a resposta é a `FRASE_EQUIPE` e a conversa passa para pessoa (`src/pessoa`).
+8. Cada passo grava um evento (`src/eventos`) para o painel.
 
 ## Busca no catálogo
 

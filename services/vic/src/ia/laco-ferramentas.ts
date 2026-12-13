@@ -7,7 +7,17 @@ import {
 } from '../ferramentas/ferramenta.js';
 import type { RegistroFerramentas } from '../ferramentas/registro.js';
 import { mascararArgumentos } from '../lgpd/mascarar.js';
+import { FRASE_EQUIPE } from '../frases.js';
+import {
+  fontesDasMensagens,
+  problemasDoTexto,
+  versaoDoCodigo,
+} from './checagem.js';
 import type { Mensagem, ModeloLinguagem, Parte } from './modelo-linguagem.js';
+
+/** Instrução da 2ª tentativa, quando a checagem acha erro no texto. */
+export const INSTRUCAO_REFAZER =
+  'Sua resposta anterior não foi enviada porque tinha: {problemas}. Escreva a resposta inteira de novo, do zero, só com números que vieram da cliente ou das ferramentas, sem falar de correção e sem descrever fotos (você não vê fotos). Não chame ferramentas.';
 
 /** No máximo 3 execuções de ferramenta por resposta (regra no código). */
 export const MAX_RODADAS_FERRAMENTA = 3;
@@ -32,7 +42,10 @@ export interface PedidoLaco {
 /**
  * Laço de ferramenta, igual para todos os agentes: chama o modelo, executa as
  * ferramentas pedidas e devolve o resultado, até o modelo concluir.
- * Só o texto sai (yield); o retorno diz como terminou.
+ * O texto só sai (yield) no fim, depois da checagem (src/ia/checagem.ts):
+ * com erro, a resposta inteira é refeita 1 vez (sem ferramentas); errou de
+ * novo, vai a versão montada pelo código (lista do buscar_produtos ou
+ * FRASE_EQUIPE). A correção nunca aparece para a cliente.
  */
 export async function* rodarLaco(
   pedido: PedidoLaco,
@@ -49,6 +62,9 @@ export async function* rodarLaco(
   const maxRodadas = pedido.maxRodadas ?? MAX_RODADAS_FERRAMENTA;
   const definicoes = ferramentas.definicoes();
 
+  // Fontes de antes da resposta (histórico + mensagem nova).
+  const inicio = mensagens.length;
+  let texto = '';
   for (let rodada = 0; ; rodada++) {
     const partes: Parte[] = [];
     let pediuFerramenta = false;
@@ -63,7 +79,7 @@ export async function* rodarLaco(
         const ultima = partes.at(-1);
         if (ultima?.tipo === 'texto') ultima.texto += evento.texto;
         else partes.push({ tipo: 'texto', texto: evento.texto });
-        yield evento.texto;
+        texto += evento.texto;
       } else if (evento.tipo === 'fim') {
         pediuFerramenta = evento.motivo === 'ferramenta';
       } else {
@@ -72,8 +88,15 @@ export async function* rodarLaco(
     }
 
     const chamadas = partes.filter((p) => p.tipo === 'chamada_ferramenta');
-    if (!pediuFerramenta || chamadas.length === 0) return 'ok';
-    if (rodada >= maxRodadas) return 'limite_ferramentas';
+    if (!pediuFerramenta || chamadas.length === 0) {
+      const final = await checado(texto, mensagens, inicio, pedido, definicoes);
+      if (final) yield final;
+      return 'ok';
+    }
+    if (rodada >= maxRodadas) {
+      if (texto) yield texto;
+      return 'limite_ferramentas';
+    }
 
     mensagens.push({ papel: 'assistente', partes });
     const resultados: Parte[] = [];
@@ -87,6 +110,59 @@ export async function* rodarLaco(
     }
     mensagens.push({ papel: 'usuario', partes: resultados });
   }
+}
+
+/**
+ * Checa o texto da resposta. Com problema, refaz 1 vez; com problema de
+ * novo (ou se o modelo tentar ferramenta), vai a versão do código.
+ */
+async function checado(
+  texto: string,
+  mensagens: Mensagem[],
+  inicio: number,
+  pedido: PedidoLaco,
+  definicoes: ReturnType<RegistroFerramentas['definicoes']>,
+): Promise<string> {
+  if (!texto.trim()) return texto;
+  const fontes = fontesDasMensagens(mensagens);
+  // O texto que a própria IA escreveu nesta resposta não é fonte.
+  const minhas = new Set(
+    mensagens
+      .slice(inicio)
+      .filter((m) => m.papel === 'assistente')
+      .flatMap((m) => m.partes)
+      .flatMap((p) => (p.tipo === 'texto' ? [p.texto] : [])),
+  );
+  const daqui = fontes.filter((f) => !minhas.has(f));
+  const problemas = problemasDoTexto(texto, daqui);
+  if (!problemas.length) return texto;
+  pedido.logger.warn(
+    `checagem achou ${problemas.join('; ')}: refazendo a resposta (conversa ${pedido.conversaId})`,
+  );
+
+  let refeito = '';
+  let pediuFerramenta = false;
+  try {
+    for await (const evento of pedido.modelo.conversar({
+      sistema: `${pedido.sistema}\n${INSTRUCAO_REFAZER.replace('{problemas}', problemas.join('; '))}`,
+      mensagens,
+      ferramentas: definicoes,
+      maxTokens: pedido.maxTokens,
+    })) {
+      if (evento.tipo === 'texto') refeito += evento.texto;
+      else if (evento.tipo === 'chamada_ferramenta') pediuFerramenta = true;
+    }
+  } catch (err) {
+    pedido.logger.warn(
+      `refazer falhou: ${err instanceof Error ? err.message : 'erro'}`,
+    );
+  }
+  const deNovo = refeito.trim() ? problemasDoTexto(refeito, daqui) : ['vazio'];
+  if (!pediuFerramenta && !deNovo.length) return refeito;
+  pedido.logger.warn(
+    `checagem achou ${deNovo.join('; ') || 'ferramenta'} de novo: vai a versão do código`,
+  );
+  return versaoDoCodigo(mensagens) ?? FRASE_EQUIPE;
 }
 
 async function executar(
