@@ -21,7 +21,7 @@ import {
 } from './../src/ia/modelo-linguagem.js';
 import { MODELO_RAPIDO } from './../src/ia/ia.module.js';
 import { Embeddings } from './../src/catalogo/embeddings/embeddings.js';
-import { AVISO_LGPD } from './../src/frases.js';
+import { APRESENTACAO } from './../src/frases.js';
 
 /** Sem crédito: cada teste diz o roteiro; o padrão é uma pergunta fixa. */
 class ModeloDeTeste extends ModeloLinguagem {
@@ -196,7 +196,7 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
     };
     expect(mensagens).toHaveLength(1);
     expect(mensagens[0].texto).toBe(
-      `${AVISO_LGPD}\n\nQue legal! Para quem é o presente?`,
+      `${APRESENTACAO}\n\nQue legal! Para quem é o presente?`,
     );
 
     // Pelo webhook do WhatsApp, assinado como a Meta assina.

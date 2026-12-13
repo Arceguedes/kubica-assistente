@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FRASE_EQUIPE, FRASE_ORCAMENTO } from '../../frases.js';
+import {
+  FRASE_EQUIPE,
+  FRASE_ORCAMENTO,
+  FRASE_PRIVACIDADE,
+} from '../../frases.js';
 import { SYSTEM_PROMPT, sistemaDoTurno } from './prompt.js';
 
 const SKILL = readFileSync(
@@ -21,7 +25,7 @@ const SKILL = readFileSync(
 
 describe('SYSTEM_PROMPT da VIC', () => {
   it('mantém o Papel e troca Personalidade, Regras e Formato pelo bloco da skill', () => {
-    expect(SYSTEM_PROMPT).toMatch(/^# Papel\nVocê é a VIC, atendente virtual/);
+    expect(SYSTEM_PROMPT).toMatch(/^# Papel\nVocê é a Vic, atendente virtual/);
     for (const linha of [
       'Você fala como a equipe da Kubica no WhatsApp: direta, calorosa, geek, sem infantilizar ninguém.',
       '- Só fale da Kubica: produtos, pedidos, entregas, trocas. Fora disso, diga em 1 linha que aqui você só cuida da loja.',
@@ -43,8 +47,24 @@ describe('SYSTEM_PROMPT da VIC', () => {
     expect(SYSTEM_PROMPT).toContain(`responda só "${FRASE_ORCAMENTO}"`);
   });
 
+  it('apresentação sem "assistente virtual"; robô: a verdade em 1 linha; privacidade só se perguntarem', () => {
+    expect(SYSTEM_PROMPT).toContain(
+      'o sistema já manda "Oi! Aqui é a Vic, do atendimento da Kubica."',
+    );
+    expect(SYSTEM_PROMPT).toContain(
+      'diga a verdade em 1 linha (você é a assistente virtual da Kubica) e siga. Nunca diga que é humana.',
+    );
+    expect(SYSTEM_PROMPT).toContain(
+      `Perguntaram de privacidade ou do uso dos dados: responda "${FRASE_PRIVACIDADE}"`,
+    );
+    expect(
+      sistemaDoTurno('duvida', { linkPrivacidade: 'https://k.ex/p' }),
+    ).toContain(
+      'Link de privacidade (só se perguntarem de dados): https://k.ex/p',
+    );
+  });
+
   it('exceções: apresentação pelo código; e-mail só ao fechar; nunca CPF', () => {
-    expect(SYSTEM_PROMPT).toContain('o sistema já manda "Oi! Eu sou a VIC');
     expect(SYSTEM_PROMPT).toContain('Não cumprimente nem se apresente de novo');
     expect(SYSTEM_PROMPT).toContain(
       'Nunca peça CPF. O e-mail você pede uma vez só, na hora de fechar o pedido.',

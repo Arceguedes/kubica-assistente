@@ -18,7 +18,7 @@ import {
   type Imagem,
 } from '../ferramentas/ferramenta.js';
 import {
-  abertura,
+  APRESENTACAO,
   FRASE_EQUIPE,
   FRASE_ORCAMENTO,
   PERGUNTA_INICIAL,
@@ -148,7 +148,7 @@ export class ChatService {
     let resposta = '';
     if (primeira && soSaudacao(mensagem)) {
       // Só "oi": a apresentação com a pergunta inicial, sem IA (uma saudação só).
-      resposta = `${abertura(this.config.linkPrivacidade)}\n${PERGUNTA_INICIAL}`;
+      resposta = `${APRESENTACAO} ${PERGUNTA_INICIAL}`;
       yield resposta;
       await this.eventos.registrar({
         conversaId,
@@ -167,7 +167,7 @@ export class ChatService {
       return;
     }
     if (primeira) {
-      resposta = `${abertura(this.config.linkPrivacidade)}\n\n`;
+      resposta = `${APRESENTACAO}\n\n`;
       yield resposta;
     }
 
@@ -234,6 +234,9 @@ export class ChatService {
       const contexto: ContextoTurno = {
         ...(opcoes.canal ? { canal: opcoes.canal } : {}),
         primeiraMensagem: primeira,
+        ...(this.config.linkPrivacidade
+          ? { linkPrivacidade: this.config.linkPrivacidade }
+          : {}),
       };
       const nome = nomeDoPerfil(opcoes.nomePerfil);
       if (nome) contexto.nomePerfil = nome;

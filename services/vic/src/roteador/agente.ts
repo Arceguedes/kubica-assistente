@@ -7,12 +7,14 @@ import type { Canal } from '../conversas/conversas.repository.js';
 /** O que o código sabe da cliente neste turno (vai no prompt do turno). */
 export interface ContextoTurno {
   canal?: Canal;
-  /** A apresentação e o aviso de dados já vão nesta resposta. */
+  /** A apresentação ("Oi! Aqui é a Vic...") já vai nesta resposta. */
   primeiraMensagem?: boolean;
   /** Nome do perfil do WhatsApp, quando parece nome de pessoa. */
   nomePerfil?: string;
   /** UF presumida pelo DDD do WhatsApp (palpite, não certeza). */
   ufPresumida?: string;
+  /** LINK_PRIVACIDADE: vai na resposta só se a pessoa perguntar de privacidade. */
+  linkPrivacidade?: string;
 }
 
 export type NomeAgente = 'vic' | 'hex';

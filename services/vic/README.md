@@ -16,7 +16,7 @@ não conhece nenhum SDK. Um teste de arquitetura garante isso.
 | `CANAL_TOKEN`, `GATEWAY_URL` | - | Canal WhatsApp: senha entre gateway e VIC e endereço do gateway (padrão `http://127.0.0.1:3000`); veja "WhatsApp" |
 | `WHATSAPP_HUMANO` | - | Número humano da Kubica (só dígitos, com 55): botão "Falar com a equipe" (wa.me) na frase de orçamento |
 | `HEX_ATIVA` | `false` | `true` = orçamento vai para a HEX; `false` = `FRASE_ORCAMENTO` |
-| `LINK_PRIVACIDADE` | - | Link que entra no aviso de privacidade da 1ª mensagem |
+| `LINK_PRIVACIDADE` | - | Link mandado quando a cliente pergunta de privacidade |
 | `PAINEL_TOKEN` | - | Senha do painel (`?token=` ou `Authorization: Bearer`); vazio = aberto, só local |
 | `VIC_ANTHROPIC_API_KEY` | - | Chave da VIC (só com `IA_PROVEDOR=anthropic`) |
 
@@ -28,7 +28,7 @@ nunca podem ter dados pessoais.
 
 1. `ChatService` (`src/chat`) recebe `{ conversaId, mensagem }` e garante a conversa (`src/conversas`).
 2. Conversa aguardando pessoa: o bot fica calado e a mensagem é guardada.
-3. 1ª resposta: o código manda a apresentação ("Oi! Eu sou a VIC, assistente virtual da Kubica.", o que ela faz, a saída para a equipe e o aviso de privacidade, com `LINK_PRIVACIDADE` se tiver valor). Se a mensagem for só "oi"/"bom dia", a resposta é só isso mais "O que você tá procurando?", sem IA. Nas outras, a IA responde depois, e um "Oi!" no começo do texto dela é tirado (uma saudação só).
+3. 1ª resposta: o código manda "Oi! Aqui é a Vic, do atendimento da Kubica." Se a mensagem for só "oi"/"bom dia", vem junto "O que você tá procurando?", sem IA. Nas outras, a IA responde depois, e um "Oi!" no começo do texto dela é tirado (uma saudação só). Não há aviso de "assistente virtual", de equipe nem de dados: a Vic diz que é a assistente virtual se perguntarem, e fala de privacidade (com `LINK_PRIVACIDADE`, se tiver valor) só se perguntarem.
 4. O classificador (`src/roteador/classificador.ts`, modelo rápido) marca a intenção: `duvida`, `compra`, `orcamento`, `problema` ou `pessoa`. Se a IA falhar, valem as palavras-chave.
 5. O roteador (`src/roteador/roteador.ts`) escolhe o destino: `duvida` e `compra` vão para a VIC. `pessoa` recebe a `FRASE_EQUIPE`, sem IA, e a conversa passa para pessoa. `problema` (com um pedido): o código reconhece o problema em 1 frase (modelo rápido; se falhar, frase padrão) e, se a cliente ainda não deu o número do pedido, pergunta uma vez; a resposta seguinte não é reclassificada. Depois passa para a equipe com o motivo `problema_pedido` e o número nos fatos. `orcamento` (arte da pessoa, peça sob medida, empresa, brinde, revenda): com `HEX_ATIVA=false` (padrão), recebe a `FRASE_ORCAMENTO`, com o botão "Falar com a equipe" (wa.me/`WHATSAPP_HUMANO`) quando a variável tiver valor, e o bot segue; com `HEX_ATIVA=true`, vai para a HEX ou, enquanto ela não estiver registrada, recebe a `FRASE_PASSAGEM_HEX` e passa para pessoa.
 6. Plano B: se a IA falhar, vier vazia ou passar de 3 ferramentas, a resposta é a `FRASE_EQUIPE` e a conversa passa para pessoa (`src/pessoa`).
@@ -55,7 +55,7 @@ A regra fica em `disponivel()` (`src/catalogo/catalogo.ts`) e vale para a busca,
 
 ## Voz da VIC
 
-O jeito de conversar está na skill `.claude/skills/kubica-voz-whatsapp/SKILL.md`. O `SYSTEM_PROMPT` (`src/agentes/vic/prompt.ts`) usa o "Bloco para o prompt da VIC" dela (Personalidade, Regras e Formato; o Papel ficou), com duas exceções: a apresentação e o aviso de privacidade vão pelo código, e o e-mail é pedido uma vez, só ao fechar o pedido (o rascunho da Nuvemshop exige `contact_email`); CPF, nunca. A seção "Ferramentas e pedido" é o passo a passo das ferramentas.
+O jeito de conversar está na skill `.claude/skills/kubica-voz-whatsapp/SKILL.md`. O `SYSTEM_PROMPT` (`src/agentes/vic/prompt.ts`) usa o "Bloco para o prompt da VIC" dela (Personalidade, Regras e Formato; o Papel ficou), com duas exceções: a apresentação vai pelo código, e o e-mail é pedido uma vez, só ao fechar o pedido (o rascunho da Nuvemshop exige `contact_email`); CPF, nunca. A seção "Ferramentas e pedido" é o passo a passo das ferramentas.
 
 - **O que o código já sabe** vai no prompt do turno: no WhatsApp, o nome do perfil (`contacts[].profile.name`, só se parecer nome de pessoa) e a UF presumida pelo DDD (`src/canais/contexto-contato.ts`, palpite confirmado ao fechar). Na `/demo` e no `/chat`, não há nome: a VIC pergunta o nome completo ao fechar.
 - **Foto:** `buscar_produtos` devolve a 1ª foto e o link da página de cada produto (Nuvemshop: `images` pela `position` e `canonical_url`). Quando a cliente pede foto, a VIC chama `mostrar_foto`, e o código manda a imagem com o nome e o link na legenda: no WhatsApp, mensagem `type: image`; na `/demo`, a foto no balão; no `/chat`, a linha `[Foto] <url>`.

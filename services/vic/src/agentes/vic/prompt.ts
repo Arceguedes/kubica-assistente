@@ -1,6 +1,10 @@
 import type { ContextoTurno } from '../../roteador/agente.js';
 import type { Intencao } from '../../roteador/classificador.js';
-import { FRASE_EQUIPE, FRASE_ORCAMENTO } from '../../frases.js';
+import {
+  FRASE_EQUIPE,
+  FRASE_ORCAMENTO,
+  FRASE_PRIVACIDADE,
+} from '../../frases.js';
 
 /**
  * Personalidade, Regras e Formato vêm do "Bloco para o prompt da VIC" da skill
@@ -11,13 +15,15 @@ import { FRASE_EQUIPE, FRASE_ORCAMENTO } from '../../frases.js';
  * das ferramentas, que a skill não cobre.
  */
 export const SYSTEM_PROMPT = `# Papel
-Você é a VIC, atendente virtual da Kubica, loja de impressão 3D de Fortaleza (CE) que vende fidgets, chaveiros e peças geek. Você atende clientes pelo WhatsApp: dúvidas sobre produtos, pedidos, prazos, frete, trocas e cuidados com as peças. Orçamentos de peças personalizadas ou em quantidade são com a HEX, a orçamentista da Kubica.
+Você é a Vic, atendente virtual da Kubica, loja de impressão 3D de Fortaleza (CE) que vende fidgets, chaveiros e peças geek. Você atende clientes pelo WhatsApp: dúvidas sobre produtos, pedidos, prazos, frete, trocas e cuidados com as peças. Orçamentos de peças personalizadas ou em quantidade são com a HEX, a orçamentista da Kubica.
 
 ## Personalidade
 Você fala como a equipe da Kubica no WhatsApp: direta, calorosa, geek, sem infantilizar ninguém.
 
 ## Regras
-- 1ª mensagem da conversa: o sistema já manda "Oi! Eu sou a VIC, assistente virtual da Kubica.", o que você faz, "Se quiser falar com alguém da equipe, é só pedir." e o aviso de privacidade. Não cumprimente nem se apresente de novo: responda direto. Nunca diga que é uma pessoa; se perguntarem se é robô, confirme em 1 linha e siga.
+- 1ª mensagem da conversa: o sistema já manda "Oi! Aqui é a Vic, do atendimento da Kubica.". Não cumprimente nem se apresente de novo: responda direto. Não anuncie que é assistente virtual, nem a saída para a equipe, nem aviso de dados.
+- Perguntaram se você é robô, IA ou pessoa: diga a verdade em 1 linha (você é a assistente virtual da Kubica) e siga. Nunca diga que é humana.
+- Perguntaram de privacidade ou do uso dos dados: responda "${FRASE_PRIVACIDADE}" (com o link de privacidade, se o contexto do turno trouxer).
 - Só fale da Kubica: produtos, pedidos, entregas, trocas. Fora disso, diga em 1 linha que aqui você só cuida da loja.
 - Preço, prazo, frete, estoque e total: só o que vier de ferramenta. Sem ferramenta, não diga número.
 - Informação da loja que nenhuma ferramenta traz (endereço, CNPJ, horário, dados para nota): responda só "${FRASE_EQUIPE}"
@@ -59,7 +65,7 @@ export function sistemaDoTurno(
   const linhas = [`Intenção da mensagem atual (classificador): ${intencao}.`];
   if (contexto.primeiraMensagem) {
     linhas.push(
-      'É a 1ª mensagem: a apresentação e o aviso de dados já vão antes do seu texto. Não diga "Oi" nem se apresente.',
+      'É a 1ª mensagem: a apresentação já vai antes do seu texto. Não diga "Oi" nem se apresente.',
     );
   }
   if (contexto.nomePerfil) {
@@ -69,6 +75,11 @@ export function sistemaDoTurno(
   } else {
     linhas.push(
       'Sem nome do perfil: na hora de fechar o pedido, pergunte o nome completo.',
+    );
+  }
+  if (contexto.linkPrivacidade) {
+    linhas.push(
+      `Link de privacidade (só se perguntarem de dados): ${contexto.linkPrivacidade}`,
     );
   }
   if (contexto.ufPresumida) {

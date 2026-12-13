@@ -27,7 +27,7 @@ import { LimpezaService } from './../src/lgpd/limpeza.service.js';
 import { PessoaService } from './../src/pessoa/pessoa.service.js';
 import { PERGUNTA_NUMERO_PEDIDO } from './../src/pessoa/problema-pedido.js';
 import {
-  AVISO_LGPD,
+  APRESENTACAO,
   FRASE_EQUIPE,
   FRASE_PRECO_MUDOU,
   FRASE_RESUMO_VENCIDO,
@@ -164,7 +164,7 @@ describe('Chat (e2e)', () => {
     const r1 = await conversar(conversaId, 'meu nome é Ana');
     const r2 = await conversar(conversaId, 'qual é meu nome?');
 
-    expect(r1.text).toBe(`${AVISO_LGPD}\n\nPrazer, Ana!`);
+    expect(r1.text).toBe(`${APRESENTACAO}\n\nPrazer, Ana!`);
     expect(r2.text).toBe('Seu nome está aqui: true');
 
     const { rows: msgs } = await pool.query(
@@ -201,7 +201,7 @@ describe('Chat (e2e)', () => {
     });
 
     const r1 = await conversar(conversaId, 'qual o prazo pra Fortaleza?');
-    expect(r1.text).toBe(`${AVISO_LGPD}\n\n${FRASE_EQUIPE}`);
+    expect(r1.text).toBe(`${APRESENTACAO}\n\n${FRASE_EQUIPE}`);
 
     const { rows } = await pool.query(
       `SELECT c.estado, p.motivo FROM conversas c
@@ -226,7 +226,7 @@ describe('Chat (e2e)', () => {
 
     const r = await conversar(conversaId, 'quero falar com um atendente');
 
-    expect(r.text).toBe(`${AVISO_LGPD}\n\n${FRASE_EQUIPE}`);
+    expect(r.text).toBe(`${APRESENTACAO}\n\n${FRASE_EQUIPE}`);
     const { rows } = await pool.query(
       'SELECT intencao, estado FROM conversas WHERE id = $1',
       [conversaId],
@@ -329,7 +329,7 @@ describe('Chat (e2e)', () => {
       nome: 'Ana Teste',
     }).expect(200);
     expect(r1.body).toEqual({
-      texto: `${AVISO_LGPD}\n\nTem sim, o Pikachu.`,
+      texto: `${APRESENTACAO}\n\nTem sim, o Pikachu.`,
       botoes: [],
     });
     expect(modelo.atual.pedidos.at(-1)?.sistema).toContain(

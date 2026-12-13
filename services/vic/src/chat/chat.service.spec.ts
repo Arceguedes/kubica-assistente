@@ -19,7 +19,7 @@ import { sistemaDoTurno } from '../agentes/vic/prompt.js';
 import type { Classificador, Intencao } from '../roteador/classificador.js';
 import type { ConfigService } from '@nestjs/config';
 import {
-  AVISO_LGPD,
+  APRESENTACAO,
   FRASE_EQUIPE,
   FRASE_ORCAMENTO,
   FRASE_PASSAGEM_HEX,
@@ -31,7 +31,7 @@ import {
 } from '../pessoa/problema-pedido.js';
 
 const CONVERSA = '5b0d8f0e-6c1a-4a53-9a55-2f0f4a1c9a11';
-const AVISO = `${AVISO_LGPD}\n\n`;
+const AVISO = `${APRESENTACAO}\n\n`;
 
 function montar(
   historico: { papel: 'user' | 'assistant'; texto: string }[],
@@ -280,8 +280,13 @@ describe('ChatService', () => {
 
       const texto = await consumir(service.responder(CONVERSA, 'oooi!'));
 
-      expect(texto).toBe(`${AVISO_LGPD}\n${PERGUNTA_INICIAL}`);
-      expect(texto).toContain('assistente virtual');
+      expect(texto).toBe(
+        'Oi! Aqui é a Vic, do atendimento da Kubica. O que você tá procurando?',
+      );
+      expect(texto).toBe(`${APRESENTACAO} ${PERGUNTA_INICIAL}`);
+      expect(texto).not.toContain('assistente virtual');
+      expect(texto).not.toContain('equipe');
+      expect(texto).not.toContain('dados');
       expect(texto.match(/\bOi\b/gi)).toHaveLength(1);
       expect(texto.match(/\?/g)).toHaveLength(1);
       expect(modelo.pedidos).toHaveLength(0);
@@ -289,8 +294,8 @@ describe('ChatService', () => {
       expect(conversas.marcarAvisoLgpd).toHaveBeenCalledWith(CONVERSA);
     });
 
-    it('LINK_PRIVACIDADE com valor: o link vai no aviso', async () => {
-      const { service } = montar(
+    it('LINK_PRIVACIDADE com valor: não vai na apresentação, só no contexto (para quem perguntar)', async () => {
+      const { service, modelo } = montar(
         [],
         undefined,
         { avisoLgpdEm: null },
@@ -298,9 +303,13 @@ describe('ChatService', () => {
         undefined,
         { LINK_PRIVACIDADE: 'https://kubica.exemplo/privacidade' },
       );
-      const texto = await consumir(service.responder(CONVERSA, 'bom dia'));
-      expect(texto).toContain(
-        'Uso seus dados só para este atendimento. https://kubica.exemplo/privacidade',
+      const oi = await consumir(service.responder(CONVERSA, 'bom dia'));
+      expect(oi).not.toContain('https://kubica.exemplo/privacidade');
+      await consumir(
+        service.responder(CONVERSA, 'o que vocês fazem com meus dados?'),
+      );
+      expect(modelo.pedidos.at(-1)?.sistema).toContain(
+        'Link de privacidade (só se perguntarem de dados): https://kubica.exemplo/privacidade',
       );
     });
 
@@ -309,7 +318,7 @@ describe('ChatService', () => {
 
       const texto = await consumir(service.responder(CONVERSA, 'oi'));
 
-      expect(texto).not.toContain(AVISO_LGPD);
+      expect(texto).not.toContain(APRESENTACAO);
       expect(conversas.marcarAvisoLgpd).not.toHaveBeenCalled();
     });
   });

@@ -8,21 +8,16 @@ export const FRASE_ORCAMENTO =
 /** Botão do FRASE_ORCAMENTO (wa.me/WHATSAPP_HUMANO). Até 20 caracteres no WhatsApp. */
 export const TITULO_BOTAO_EQUIPE = 'Falar com a equipe';
 
-/** Aviso de privacidade (LGPD), sempre na 1ª mensagem. */
-export const AVISO_PRIVACIDADE = 'Uso seus dados só para este atendimento.';
 /**
- * 1ª mensagem de toda conversa, pelo código (nunca pela IA): quem é, o que
- * faz, a saída para a equipe e o aviso de privacidade (com o link só quando
- * LINK_PRIVACIDADE tiver valor).
+ * Começo da 1ª mensagem de toda conversa, pelo código (nunca pela IA). Sem
+ * "assistente virtual" e sem aviso de dados: a Vic diz que é assistente
+ * virtual se perguntarem, e fala de privacidade só se perguntarem.
  */
-export const APRESENTACAO =
-  'Oi! Eu sou a VIC, assistente virtual da Kubica. Te ajudo com produtos, pedidos e entregas.\nSe quiser falar com alguém da equipe, é só pedir.';
+export const APRESENTACAO = 'Oi! Aqui é a Vic, do atendimento da Kubica.';
 export const PERGUNTA_INICIAL = 'O que você tá procurando?';
-export const AVISO_LGPD = `${APRESENTACAO}\n${AVISO_PRIVACIDADE}`;
-export function abertura(linkPrivacidade?: string): string {
-  const link = linkPrivacidade?.trim();
-  return link ? `${AVISO_LGPD} ${link}` : AVISO_LGPD;
-}
+/** Resposta sobre privacidade (só quando a pessoa pergunta). */
+export const FRASE_PRIVACIDADE =
+  'Uso seus dados só para o seu pedido, e mais nada.';
 
 /** Mensagens do pagamento, montadas pelo código. */
 export const fraseLink = (url: string) =>
