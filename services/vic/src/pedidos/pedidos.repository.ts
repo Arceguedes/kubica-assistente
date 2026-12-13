@@ -32,6 +32,8 @@ export interface Pedido {
   freteACombinar: boolean;
   totalCentavos: number;
   itens: ItemPedido[];
+  /** Quando o resumo foi montado (vem do banco). */
+  criadoEm?: Date;
 }
 
 interface LinhaPedido {
@@ -47,6 +49,7 @@ interface LinhaPedido {
   frete_centavos: number;
   frete_a_combinar: boolean;
   total_centavos: number;
+  criado_em?: Date;
 }
 
 @Injectable()
@@ -165,5 +168,6 @@ function paraPedido(l: LinhaPedido, itens: ItemPedido[]): Pedido {
     freteACombinar: l.frete_a_combinar,
     totalCentavos: l.total_centavos,
     itens,
+    ...(l.criado_em ? { criadoEm: new Date(l.criado_em) } : {}),
   };
 }

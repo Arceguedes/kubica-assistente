@@ -183,6 +183,25 @@
       .botoes button:hover:not(:disabled) {
         background: #f5f6f6;
       }
+      .botoes a {
+        display: block;
+        background: var(--balao-vic);
+        color: var(--link);
+        border-radius: 8px;
+        padding: 9px;
+        font-size: 14px;
+        font-weight: 500;
+        text-align: center;
+        text-decoration: none;
+        box-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.13);
+      }
+      .balao img {
+        display: block;
+        width: 100%;
+        max-width: 260px;
+        border-radius: 6px;
+        margin-bottom: 4px;
+      }
       .botoes button:disabled {
         color: var(--cinza);
         cursor: default;
@@ -367,7 +386,28 @@
             hora(m.em) +
             (m.de === 'cliente' ? '<span class="tique">✓✓</span>' : '') +
             '</span>';
+          /* Foto de produto (no WhatsApp, mensagem de imagem com legenda). */
+          if (m.imagem && /^https:\/\//.test(m.imagem.url)) {
+            var foto = document.createElement('img');
+            foto.src = m.imagem.url;
+            foto.alt = m.imagem.legenda.split('\n')[0];
+            foto.loading = 'lazy';
+            foto.addEventListener('load', rolar);
+            balao.insertBefore(foto, balao.firstChild);
+          }
           linha.appendChild(balao);
+          /* Botão que abre um endereço (no WhatsApp, cta_url). */
+          if (m.link && /^https:\/\//.test(m.link.url)) {
+            var caixaLink = document.createElement('div');
+            caixaLink.className = 'botoes';
+            var a = document.createElement('a');
+            a.href = m.link.url;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = m.link.titulo;
+            caixaLink.appendChild(a);
+            linha.appendChild(caixaLink);
+          }
           if (m.botoes && m.botoes.length) {
             var caixa = document.createElement('div');
             caixa.className = 'botoes';
@@ -466,6 +506,8 @@
               de: 'vic',
               texto: m.texto,
               botoes: m.botoes || [],
+              imagem: m.imagem,
+              link: m.link,
               em: m.em,
             });
           });

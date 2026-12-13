@@ -1,47 +1,91 @@
-import { FRASE_EQUIPE, FRASE_PASSAGEM_HEX } from '../../frases.js';
-import { FRASE_MAIS_AJUDA } from '../../frases.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { FRASE_EQUIPE, FRASE_ORCAMENTO } from '../../frases.js';
 import { SYSTEM_PROMPT, sistemaDoTurno } from './prompt.js';
 
-describe('SYSTEM_PROMPT', () => {
-  it('tem as quatro seções, nesta ordem', () => {
-    const posicoes = [
-      '# Papel',
-      '# Personalidade',
-      '# Regras',
-      '# Formato',
-    ].map((titulo) => SYSTEM_PROMPT.indexOf(titulo));
+const SKILL = readFileSync(
+  join(
+    import.meta.dirname,
+    '..',
+    '..',
+    '..',
+    '..',
+    '..',
+    '.claude',
+    'skills',
+    'kubica-voz-whatsapp',
+    'SKILL.md',
+  ),
+  'utf8',
+);
 
-    expect(posicoes.every((p) => p >= 0)).toBe(true);
-    expect(posicoes).toEqual([...posicoes].sort((a, b) => a - b));
+describe('SYSTEM_PROMPT da VIC', () => {
+  it('mantém o Papel e troca Personalidade, Regras e Formato pelo bloco da skill', () => {
+    expect(SYSTEM_PROMPT).toMatch(/^# Papel\nVocê é a VIC, atendente virtual/);
+    for (const linha of [
+      'Você fala como a equipe da Kubica no WhatsApp: direta, calorosa, geek, sem infantilizar ninguém.',
+      '- Só fale da Kubica: produtos, pedidos, entregas, trocas. Fora disso, diga em 1 linha que aqui você só cuida da loja.',
+      '- Preço, prazo, frete, estoque e total: só o que vier de ferramenta. Sem ferramenta, não diga número.',
+      '- 1 mensagem, até 280 caracteres, ideias separadas por quebra de linha. Lista só no resumo do pedido.',
+      '- 1 pergunta por mensagem, no fim. Compra em andamento: termine com o próximo passo.',
+      '- Não presuma o gênero da pessoa.',
+    ]) {
+      expect(SKILL).toContain(linha);
+      expect(SYSTEM_PROMPT).toContain(linha);
+    }
+    expect(SYSTEM_PROMPT).not.toContain('# Personalidade\n- Tom: calma');
   });
 
-  it('contém exatamente as frases de passagem', () => {
-    expect(SYSTEM_PROMPT).toContain(FRASE_PASSAGEM_HEX);
-    expect(SYSTEM_PROMPT).toContain(FRASE_EQUIPE);
-  });
-
-  it('não contém número de telefone brasileiro', () => {
-    const telefone = /(?:\+?55\s?)?\(?\d{2}\)?\s?9?\d{4}[-\s]?\d{4}/;
-
-    expect(SYSTEM_PROMPT).not.toMatch(telefone);
-  });
-
-  it('qualificação só em compra; recusa termina só com a frase de mais ajuda', () => {
+  it('frases fixas por extenso: equipe e orçamento', () => {
     expect(SYSTEM_PROMPT).toContain(
-      'Perguntas de qualificação só quando a intenção for compra',
+      `Pediu pessoa, reclamou, defeito, troca ou reembolso: responda só "${FRASE_EQUIPE}"`,
     );
-    expect(SYSTEM_PROMPT).toContain(`pergunte só: "${FRASE_MAIS_AJUDA}"`);
-    expect(SYSTEM_PROMPT).toContain('nem pergunte para quem é o presente');
+    expect(SYSTEM_PROMPT).toContain(`responda só "${FRASE_ORCAMENTO}"`);
   });
 
-  it('o prompt do turno leva a intenção do classificador no fim', () => {
-    const s = sistemaDoTurno('duvida');
+  it('exceções: apresentação pelo código; e-mail só ao fechar; nunca CPF', () => {
+    expect(SYSTEM_PROMPT).toContain('o sistema já manda "Oi! Eu sou a VIC');
+    expect(SYSTEM_PROMPT).toContain('Não cumprimente nem se apresente de novo');
+    expect(SYSTEM_PROMPT).toContain(
+      'Nunca peça CPF. O e-mail você pede uma vez só, na hora de fechar o pedido.',
+    );
+    expect(SYSTEM_PROMPT).not.toContain('Não peça CPF nem e-mail');
+  });
+
+  it('lista de proibidas e travessão', () => {
+    for (const f of [
+      '"Claro!"',
+      '"Como posso te ajudar hoje?"',
+      '"Posso ajudar em algo mais?"',
+      'travessão (—)',
+    ]) {
+      expect(SYSTEM_PROMPT).toContain(f);
+    }
+  });
+
+  it('ferramentas: foto pela mostrar_foto e variação pelo nome', () => {
+    expect(SYSTEM_PROMPT).toContain('chame mostrar_foto');
+    expect(SYSTEM_PROMPT).toContain('nunca "Variação 1"');
+  });
+});
+
+describe('sistemaDoTurno', () => {
+  it('intenção, 1ª mensagem, nome do perfil e UF presumida', () => {
+    const s = sistemaDoTurno('compra', {
+      primeiraMensagem: true,
+      nomePerfil: 'Ana Souza',
+      ufPresumida: 'CE',
+    });
     expect(s.startsWith(SYSTEM_PROMPT)).toBe(true);
-    expect(s).toContain('Intenção da mensagem atual (classificador): duvida.');
+    expect(s).toContain('(classificador): compra.');
+    expect(s).toContain('Não diga "Oi" nem se apresente');
+    expect(s).toContain('Nome do perfil do WhatsApp: Ana Souza');
+    expect(s).toContain('Estado presumido pelo DDD: CE (palpite)');
   });
 
-  it('variação sempre com o nome do atributo, nunca "Variação 2"', () => {
-    expect(SYSTEM_PROMPT).toContain('"Quantidade de botões: 2"');
-    expect(SYSTEM_PROMPT).toContain('Nunca escreva "Variação 1", "Variação 2"');
+  it('sem nome do perfil (demo, api): pergunta o nome completo ao fechar', () => {
+    const s = sistemaDoTurno('duvida');
+    expect(s).toContain('pergunte o nome completo');
+    expect(s).not.toContain('É a 1ª mensagem');
   });
 });

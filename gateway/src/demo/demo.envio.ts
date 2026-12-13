@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import type { Botao, Envio } from '../whatsapp/envio.js';
+import type { Botao, Envio, Imagem, Link } from '../whatsapp/envio.js';
 
 /** Mensagem que a página /demo mostra (o que iria pela Graph API). */
 export interface MensagemDemo {
   texto: string;
   botoes: Botao[];
+  /** Foto no balão (no WhatsApp, mensagem de imagem com legenda). */
+  imagem?: Imagem;
+  /** Botão que abre um endereço (no WhatsApp, cta_url). */
+  link?: Link;
   em: string;
 }
 
@@ -29,6 +33,16 @@ export class DemoEnvio implements Envio {
 
   enviarBotoes(para: string, corpo: string, botoes: Botao[]): Promise<boolean> {
     this.guardar(para, { texto: corpo, botoes });
+    return Promise.resolve(true);
+  }
+
+  enviarImagem(para: string, imagem: Imagem): Promise<boolean> {
+    this.guardar(para, { texto: imagem.legenda, botoes: [], imagem });
+    return Promise.resolve(true);
+  }
+
+  enviarLink(para: string, corpo: string, link: Link): Promise<boolean> {
+    this.guardar(para, { texto: corpo, botoes: [], link });
     return Promise.resolve(true);
   }
 

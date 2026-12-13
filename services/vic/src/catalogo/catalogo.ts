@@ -20,6 +20,10 @@ export interface Produto {
   id: string;
   nome: string;
   descricao?: string;
+  /** 1ª foto do produto (URL https pública). */
+  foto?: string;
+  /** Página do produto na loja. */
+  link?: string;
   variacoes: Variacao[];
 }
 

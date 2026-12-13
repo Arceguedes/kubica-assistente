@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  BadGatewayException,
   BadRequestException,
   Body,
   Controller,
@@ -16,10 +17,14 @@ import {
   ConversasRepository,
   type Canal,
 } from '../conversas/conversas.repository.js';
-import type { Acao } from '../ferramentas/ferramenta.js';
-import { FRASE_EQUIPE } from '../frases.js';
+import type { Acao, Imagem } from '../ferramentas/ferramenta.js';
+import { TITULO_BOTAO } from '../ferramentas/preparar-pedido.js';
+import { FRASE_EQUIPE, FRASE_LINK_FALHOU } from '../frases.js';
 import { PagamentosService } from '../pagamentos/pagamentos.service.js';
-import { PedidosRepository } from '../pedidos/pedidos.repository.js';
+import {
+  PedidosRepository,
+  type Pedido,
+} from '../pedidos/pedidos.repository.js';
 import { CanalGuard } from './canal.guard.js';
 import { BotaoCanalDto, MensagemCanalDto } from './canais.dto.js';
 
@@ -43,13 +48,35 @@ export interface BotaoResposta {
   titulo: string;
 }
 
+/** Botão que abre um endereço (no WhatsApp, cta_url). */
+export interface LinkResposta {
+  titulo: string;
+  url: string;
+}
+
 export interface RespostaCanal {
   texto: string;
   botoes: BotaoResposta[];
+  /** Fotos de produto, mandadas depois do texto. */
+  imagens?: Imagem[];
+  link?: LinkResposta;
 }
 
-export const idDoBotao = (acao: Acao): string =>
-  `${PREFIXO_GERAR_LINK}${acao.pedidoId}`;
+export const idDoBotao = (pedidoId: string): string =>
+  `${PREFIXO_GERAR_LINK}${pedidoId}`;
+
+/** "Gerar link" escrito à mão (ou o título do botão virou texto): vale como clique. */
+export function textoDoBotao(mensagem: string): boolean {
+  return (
+    mensagem
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z ]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim() === TITULO_BOTAO.toLowerCase()
+  );
+}
 
 /**
  * Entrada dos canais do gateway (WhatsApp e a página /demo), com as mesmas
@@ -76,21 +103,46 @@ export class CanaisController {
     @Body() dto: MensagemCanalDto,
   ): Promise<RespostaCanal> {
     const canal = conferir(canalParam, dto.contato);
-    const conversaId =
-      (await this.conversas.emAndamentoDoContato(canal, dto.contato)) ??
-      randomUUID();
+    const andamento = await this.conversas.emAndamentoDoContato(
+      canal,
+      dto.contato,
+    );
+    if (andamento && textoDoBotao(dto.mensagem)) {
+      // O clique chegou como texto: confirma o resumo aberto, sem passar pela IA.
+      const pedido = await this.pedidos.abertoDaConversa(andamento);
+      if (pedido?.estado === 'resumo') return this.confirmar(pedido);
+    }
+    const conversaId = andamento ?? randomUUID();
     const acoes: Acao[] = [];
+    const imagens: Imagem[] = [];
     let texto = '';
     for await (const pedaco of this.chat.responder(
       conversaId,
       dto.mensagem.slice(0, LIMITE_MENSAGEM),
-      { canal, contato: dto.contato, acoes },
+      {
+        canal,
+        contato: dto.contato,
+        acoes,
+        imagens,
+        ...(dto.nome ? { nomePerfil: dto.nome } : {}),
+      },
     )) {
       texto += pedaco;
     }
+    const botoes: BotaoResposta[] = [];
+    let link: LinkResposta | undefined;
+    for (const a of acoes) {
+      if (a.tipo === 'gerar_link') {
+        botoes.push({ id: idDoBotao(a.pedidoId), titulo: a.titulo });
+      } else {
+        link ??= { titulo: a.titulo, url: a.url };
+      }
+    }
     return {
       texto,
-      botoes: acoes.map((a) => ({ id: idDoBotao(a), titulo: a.titulo })),
+      botoes,
+      ...(imagens.length ? { imagens } : {}),
+      ...(link ? { link } : {}),
     };
   }
 
@@ -121,15 +173,33 @@ export class CanaisController {
         botoes: [],
       };
     }
+    return this.confirmar(pedido);
+  }
+
+  /**
+   * Clique em "Gerar link": sempre confirma o pedido. Resumo vencido ou preço
+   * mudado (409): 1 linha oferecendo um resumo novo, sem equipe. Provedor
+   * fora (502, a equipe já foi chamada): FRASE_EQUIPE. Outro erro: pede para
+   * tocar de novo, com o mesmo botão.
+   */
+  private async confirmar(pedido: Pedido): Promise<RespostaCanal> {
     try {
       const link = await this.pagamentos.gerarLink(pedido.id);
       return { texto: link.mensagem, botoes: [] };
     } catch (err) {
-      // Resumo vencido (409) tem texto para a cliente; o resto, a equipe.
       if (err instanceof HttpException && err.getStatus() === 409) {
         return { texto: err.message, botoes: [] };
       }
-      return { texto: FRASE_EQUIPE, botoes: [] };
+      if (err instanceof BadGatewayException) {
+        return { texto: FRASE_EQUIPE, botoes: [] };
+      }
+      this.logger.error(
+        `falha ao confirmar o pedido ${pedido.id}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return {
+        texto: FRASE_LINK_FALHOU,
+        botoes: [{ id: idDoBotao(pedido.id), titulo: TITULO_BOTAO }],
+      };
     }
   }
 }

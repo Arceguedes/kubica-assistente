@@ -31,7 +31,8 @@ export const CACHE_MS = 5 * 60_000;
  * values vêm por idioma; attributes (até 3) dá o nome de cada valor da
  * variação, na mesma quantidade; tags é texto separado por vírgula;
  * categories traz name; price é texto; price null = só contato; stock null =
- * sem limite.
+ * sem limite; images traz src e position (1 = principal); canonical_url é a
+ * página do produto na loja.
  * O ?q= procura só no nome, por isso a busca é feita no código
  * (src/catalogo/busca) sobre a lista inteira, guardada por 5 minutos.
  */
@@ -56,6 +57,8 @@ interface ProdutoNs {
   published?: boolean;
   visibility?: string;
   variants?: VarianteNs[];
+  images?: { src?: string | null; position?: number | null }[];
+  canonical_url?: string | null;
 }
 
 export class NuvemshopCatalogo extends Catalogo {
@@ -143,10 +146,14 @@ function visivel(p: ProdutoNs): boolean {
 
 function paraProdutoCatalogo(p: ProdutoNs): ProdutoCatalogo {
   const descricao = semHtml(texto(p.description));
+  const foto = primeiraFoto(p.images);
+  const link = urlHttps(p.canonical_url);
   return {
     id: String(p.id),
     nome: texto(p.name),
     ...(descricao ? { descricao } : {}),
+    ...(foto ? { foto } : {}),
+    ...(link ? { link } : {}),
     tags: (p.tags ?? '')
       .split(',')
       .map((t) => t.trim())
@@ -156,6 +163,27 @@ function paraProdutoCatalogo(p: ProdutoNs): ProdutoCatalogo {
       .filter((v) => v.price !== null) // price null: a loja só atende por contato
       .map((v) => paraVariacao(v, (p.attributes ?? []).map(texto))),
   };
+}
+
+/** Foto de menor position (a principal); só URL https (o WhatsApp baixa da internet). */
+export function primeiraFoto(imagens: ProdutoNs['images']): string | undefined {
+  const ordenadas = [...(imagens ?? [])].sort(
+    (a, b) => (a.position ?? Infinity) - (b.position ?? Infinity),
+  );
+  for (const i of ordenadas) {
+    const url = urlHttps(i.src);
+    if (url) return url;
+  }
+  return undefined;
+}
+
+function urlHttps(valor: string | null | undefined): string | undefined {
+  if (typeof valor !== 'string') return undefined;
+  try {
+    return new URL(valor).protocol === 'https:' ? valor : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** "Cor: Preto / Tamanho: P"; sem nome de atributo, só o valor. */

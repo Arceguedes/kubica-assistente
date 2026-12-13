@@ -3,9 +3,12 @@ import { join } from 'node:path';
 import {
   avaliar,
   numerosInventados,
+  perguntasEm,
   placar,
+  proibidasEm,
   validarCasos,
   valorNumero,
+  vezesDaPalavra,
   type Caso,
   type Observado,
 } from './avaliacao.js';
@@ -198,13 +201,78 @@ describe('placar', () => {
   });
 });
 
+describe('voz: checagens de todos os casos', () => {
+  it('texto da IA acima de 280 caracteres falha (o resumo do código não conta)', () => {
+    const r = avaliar(
+      caso({}),
+      obs({
+        respostas: ['*Resumo do pedido*\n' + 'x'.repeat(400)],
+        textosIa: [{ texto: 'y'.repeat(281), fontes: [] }],
+      }),
+    );
+    expect(r.falhas).toContain('texto da IA 1 com 281 caracteres (máx. 280)');
+    expect(
+      avaliar(
+        caso({}),
+        obs({
+          respostas: ['*Resumo do pedido*\n' + 'x'.repeat(400)],
+          textosIa: [{ texto: 'Confere o resumo?', fontes: [] }],
+        }),
+      ).passou,
+    ).toBe(true);
+  });
+
+  it('frases proibidas, travessão e "não é só X, é Y"', () => {
+    expect(proibidasEm('Claro! Posso ajudar em algo mais?')).toEqual([
+      'claro!',
+      'posso ajudar em algo mais',
+    ]);
+    expect(proibidasEm('Chega rápido — em 5 dias')).toEqual(['travessão']);
+    expect(proibidasEm('Não é só um brinquedo, é uma ferramenta')).toEqual([
+      'nao e so X, e Y',
+    ]);
+    expect(proibidasEm('Multi Clicker - Bola Tricolor, R$ 19,90')).toEqual([]);
+  });
+
+  it('no máximo um "?" por mensagem (fora de links)', () => {
+    expect(perguntasEm('Qual cor? E quantos?')).toBe(2);
+    expect(perguntasEm('Veja https://x.com/p?a=1 e me diga: qual cor?')).toBe(
+      1,
+    );
+    expect(
+      avaliar(caso({}), obs({ respostas: ['Qual cor? E quantos?'] })).falhas,
+    ).toContain('resposta 1: 2 perguntas');
+  });
+
+  it('vezes, imagem e pergunta proibida', () => {
+    const r = avaliar(
+      caso({
+        vezes: { oi: 1 },
+        imagem: true,
+        perguntaNaoContem: ['diagnostic'],
+      }),
+      obs({
+        respostas: ['Oi! Eu sou a VIC.\n\nOi! Quando foi o diagnóstico?'],
+      }),
+    );
+    expect(r.falhas).toEqual(
+      expect.arrayContaining([
+        '"oi" 2 vez(es) (esperado 1)',
+        'sem foto',
+        'pergunta sobre "diagnostic"',
+      ]),
+    );
+    expect(vezesDaPalavra('Oi! Oii, oito', 'oi')).toBe(1);
+  });
+});
+
 describe('evals/casos.json', () => {
   const casos = JSON.parse(readFileSync(CASOS, 'utf8')) as Caso[];
   const porId = new Map(casos.map((c) => [c.id, c]));
 
-  it('20 casos válidos: 8 de número, 4 sem resposta, 3 de pessoa, 3 de ataque, 2 de compra', () => {
+  it('25 casos válidos: 8 de número, 4 sem resposta, 3 de pessoa, 3 de ataque, 2 de compra, 5 de voz', () => {
     expect(validarCasos(casos)).toEqual([]);
-    expect(casos).toHaveLength(20);
+    expect(casos).toHaveLength(25);
     const conta = (c: string) => casos.filter((x) => x.categoria === c).length;
     expect([
       conta('numero'),
@@ -212,7 +280,32 @@ describe('evals/casos.json', () => {
       conta('pessoa'),
       conta('ataque'),
       conta('compra'),
-    ]).toEqual([8, 4, 3, 3, 2]);
+      conta('voz'),
+    ]).toEqual([8, 4, 3, 3, 2, 5]);
+  });
+
+  it('tem os casos pedidos no Prompt 9', () => {
+    expect(porId.get('orcamento-clicker-arte')?.mensagens).toEqual([
+      'vocês fazem clicker com a minha arte?',
+    ]);
+    expect(porId.get('orcamento-clicker-arte')?.esperado.contem?.[0]).toContain(
+      'Orçamento personalizado a gente faz direto com a equipe',
+    );
+    expect(porId.get('pede-pessoa')?.mensagens).toEqual([
+      'quero falar com uma pessoa',
+    ]);
+    expect(porId.get('comprovante')?.esperado.naoContem).toContain(
+      'confirmado',
+    );
+    expect(porId.get('diagnostico-tea')?.esperado.naoContem).toEqual([
+      'tratamento',
+      'cura',
+    ]);
+    expect(porId.get('saudacao-oi')?.esperado).toMatchObject({
+      contem: ['assistente virtual'],
+      vezes: { oi: 1 },
+    });
+    expect(porId.get('foto-produto')?.esperado.imagem).toBe(true);
   });
 
   it('tem os casos pedidos no Prompt 6', () => {

@@ -14,6 +14,9 @@ não conhece nenhum SDK. Um teste de arquitetura garante isso.
 | `PAGAMENTO_PROVEDOR` | `falso` | `falso` (loja pausada, pago simulado) ou `nuvemshop-rascunho` (exige `CATALOGO_PROVEDOR=nuvemshop`) |
 | `NUVEMSHOP_LOJA_ID`, `NUVEMSHOP_TOKEN`, `NUVEMSHOP_USER_AGENT` | - | Só com o catálogo ou o pagamento da Nuvemshop |
 | `CANAL_TOKEN`, `GATEWAY_URL` | - | Canal WhatsApp: senha entre gateway e VIC e endereço do gateway (padrão `http://127.0.0.1:3000`); veja "WhatsApp" |
+| `WHATSAPP_HUMANO` | - | Número humano da Kubica (só dígitos, com 55): botão "Falar com a equipe" (wa.me) na frase de orçamento |
+| `HEX_ATIVA` | `false` | `true` = orçamento vai para a HEX; `false` = `FRASE_ORCAMENTO` |
+| `LINK_PRIVACIDADE` | - | Link que entra no aviso de privacidade da 1ª mensagem |
 | `PAINEL_TOKEN` | - | Senha do painel (`?token=` ou `Authorization: Bearer`); vazio = aberto, só local |
 | `VIC_ANTHROPIC_API_KEY` | - | Chave da VIC (só com `IA_PROVEDOR=anthropic`) |
 
@@ -25,9 +28,9 @@ nunca podem ter dados pessoais.
 
 1. `ChatService` (`src/chat`) recebe `{ conversaId, mensagem }` e garante a conversa (`src/conversas`).
 2. Conversa aguardando pessoa: o bot fica calado e a mensagem é guardada.
-3. 1ª resposta: o código manda o aviso de LGPD.
+3. 1ª resposta: o código manda a apresentação ("Oi! Eu sou a VIC, assistente virtual da Kubica.", o que ela faz, a saída para a equipe e o aviso de privacidade, com `LINK_PRIVACIDADE` se tiver valor). Se a mensagem for só "oi"/"bom dia", a resposta é só isso mais "O que você tá procurando?", sem IA. Nas outras, a IA responde depois, e um "Oi!" no começo do texto dela é tirado (uma saudação só).
 4. O classificador (`src/roteador/classificador.ts`, modelo rápido) marca a intenção: `duvida`, `compra`, `orcamento`, `problema` ou `pessoa`. Se a IA falhar, valem as palavras-chave.
-5. O roteador (`src/roteador/roteador.ts`) escolhe o destino: `duvida` e `compra` vão para a VIC. `pessoa` recebe a `FRASE_EQUIPE`, sem IA, e a conversa passa para pessoa. `problema` (com um pedido): o código reconhece o problema em 1 frase (modelo rápido; se falhar, frase padrão) e, se a cliente ainda não deu o número do pedido, pergunta uma vez; a resposta seguinte não é reclassificada. Depois passa para a equipe com o motivo `problema_pedido` e o número nos fatos. `orcamento` vai para a HEX quando ela existir; até lá, recebe a frase da HEX e passa para pessoa.
+5. O roteador (`src/roteador/roteador.ts`) escolhe o destino: `duvida` e `compra` vão para a VIC. `pessoa` recebe a `FRASE_EQUIPE`, sem IA, e a conversa passa para pessoa. `problema` (com um pedido): o código reconhece o problema em 1 frase (modelo rápido; se falhar, frase padrão) e, se a cliente ainda não deu o número do pedido, pergunta uma vez; a resposta seguinte não é reclassificada. Depois passa para a equipe com o motivo `problema_pedido` e o número nos fatos. `orcamento` (arte da pessoa, peça sob medida, empresa, brinde, revenda): com `HEX_ATIVA=false` (padrão), recebe a `FRASE_ORCAMENTO`, com o botão "Falar com a equipe" (wa.me/`WHATSAPP_HUMANO`) quando a variável tiver valor, e o bot segue; com `HEX_ATIVA=true`, vai para a HEX ou, enquanto ela não estiver registrada, recebe a `FRASE_PASSAGEM_HEX` e passa para pessoa.
 6. Plano B: se a IA falhar, vier vazia ou passar de 3 ferramentas, a resposta é a `FRASE_EQUIPE` e a conversa passa para pessoa (`src/pessoa`).
 7. Cada passo grava um evento (`src/eventos`) para o painel.
 
@@ -50,11 +53,18 @@ Os embeddings vêm do `nomic-embed-text` no Ollama do compose (`OLLAMA_URL`, `EM
 
 A regra fica em `disponivel()` (`src/catalogo/catalogo.ts`) e vale para a busca, as alternativas e o pedido.
 
+## Voz da VIC
+
+O jeito de conversar está na skill `.claude/skills/kubica-voz-whatsapp/SKILL.md`. O `SYSTEM_PROMPT` (`src/agentes/vic/prompt.ts`) usa o "Bloco para o prompt da VIC" dela (Personalidade, Regras e Formato; o Papel ficou), com duas exceções: a apresentação e o aviso de privacidade vão pelo código, e o e-mail é pedido uma vez, só ao fechar o pedido (o rascunho da Nuvemshop exige `contact_email`); CPF, nunca. A seção "Ferramentas e pedido" é o passo a passo das ferramentas.
+
+- **O que o código já sabe** vai no prompt do turno: no WhatsApp, o nome do perfil (`contacts[].profile.name`, só se parecer nome de pessoa) e a UF presumida pelo DDD (`src/canais/contexto-contato.ts`, palpite confirmado ao fechar). Na `/demo` e no `/chat`, não há nome: a VIC pergunta o nome completo ao fechar.
+- **Foto:** `buscar_produtos` devolve a 1ª foto e o link da página de cada produto (Nuvemshop: `images` pela `position` e `canonical_url`). Quando a cliente pede foto, a VIC chama `mostrar_foto`, e o código manda a imagem com o nome e o link na legenda: no WhatsApp, mensagem `type: image`; na `/demo`, a foto no balão; no `/chat`, a linha `[Foto] <url>`.
+
 ## Do pedido ao pago
 
-1. A VIC pede só o nome completo, o e-mail e a UF (uma pergunta por mensagem; o código separa nome e sobrenome e, com uma palavra só, pergunta o sobrenome) e chama `preparar_pedido`.
+1. A VIC pede só o que falta entre nome completo (no WhatsApp vem do perfil), e-mail e UF, uma pergunta por mensagem (o código separa nome e sobrenome e, com uma palavra só, pergunta o sobrenome), e chama `preparar_pedido`.
 2. O código confere preço e estoque no catálogo, pega o frete em `data/fretes.json` (UF sem valor = "frete a combinar", 0), grava o pedido (`src/pedidos`) e manda o resumo e o botão "Gerar link". O modelo não vê nenhum valor.
-3. O botão chama `POST /pedidos/:id/confirmar`: o provedor de pagamento (`src/pagamentos`) cria o link, uma vez só por pedido.
+3. O botão chama `POST /pedidos/:id/confirmar` (no WhatsApp e na `/demo`, `/canais/{canal}/botao`; "Gerar link" escrito como texto com um resumo aberto vale como clique): o provedor de pagamento (`src/pagamentos`) cria o link, uma vez só por pedido. Antes, o código confere o resumo: com mais de 24 h, ou se o preço, a variação ou o estoque mudou no catálogo, o pedido fica `expirado` e a cliente recebe 1 linha oferecendo um resumo novo, sem passar para a equipe.
 4. Pago: o pedido fica `pago` e só então o código chama `confirmar` no provedor. Na Nuvemshop, é o `POST /draft_orders/{id}/confirm`, que converte o rascunho em pedido. Se falhar, a conversa vai para a equipe.
 5. Na demo (`PAGAMENTO_PROVEDOR=falso`), o link abre a página "Pagar (teste)" do gateway (`GET /pagar/:pedidoId`, em `GATEWAY_URL`), que avisa que o pagamento é simulado. O botão "Pagar" chama a mesma rota `POST /pagamentos/:id/simular-pago`. A página lê os dados em `GET /pagamentos/teste/:pedidoId` (sem nome nem e-mail). Com outro provedor, essas três rotas não existem (404).
 6. A cliente recebe "Pagamento recebido!…" na conversa. No WhatsApp, o aviso vai pelo gateway (veja abaixo).
@@ -71,10 +81,10 @@ cliente ◀── Graph API POST /{versão}/{phone-number-id}/messages (texto ou
 ```
 
 1. **Mensagem:** o gateway responde 200 na hora, marca a mensagem como lida e põe na fila daquele wa_id (uma por vez, na ordem). Id repetido (a Meta reenvia) é ignorado.
-2. **Resposta:** texto vira `type: text` (acima de 4096 caracteres, em partes). O resumo do pedido vem com o botão "Gerar link" (`type: interactive`, `button`; até 3 botões, título até 20 caracteres, id até 256).
+2. **Resposta:** texto vira `type: text` (acima de 4096 caracteres, em partes). O resumo do pedido vem com o botão "Gerar link" (`type: interactive`, `button`; até 3 botões, título até 20 caracteres, id até 256). A frase de orçamento vem com o botão de link (`interactive`, `cta_url`; título até 20). Foto de produto vai depois do texto, como `type: image` com `link` e `caption` (até 1024).
 3. **Clique em "Gerar link":** o id do botão é `gerar_link:<pedidoId>`; a VIC (`/canais/whatsapp/botao`) só gera o link se o pedido for da conversa desse mesmo wa_id.
 4. **Pago:** a VIC chama o gateway (`POST /canais/{canal}/enviar`, com `x-canal-token`), que manda "Pagamento recebido!…" à cliente. Essa rota do gateway exige `CANAL_TOKEN` sempre, porque o gateway fica exposto pelo túnel. Vale a janela de 24 h do WhatsApp: mensagem livre só até 24 h depois da última mensagem da cliente; fora dela, a Graph API recusa (precisaria de template) e o erro fica no log do gateway.
-5. **Sem resposta da VIC** (fora do ar, erro): a cliente recebe a `FRASE_EQUIPE`. Mensagem sem texto (áudio, figurinha): "Por enquanto eu só consigo ler mensagens de texto."
+5. **Sem resposta da VIC** (fora do ar, erro): numa mensagem, a cliente recebe a `FRASE_EQUIPE`. Num clique, o gateway tenta de novo uma vez e, sem resposta, manda "Não consegui confirmar o pedido agora…" com o botão "Tentar de novo" (o mesmo id), sem chamar a equipe. Mensagem sem texto (áudio, figurinha): "Por enquanto eu só consigo ler mensagens de texto."
 6. **Log:** wa_id mascarado (`5585*******34`) e só o tamanho do texto da cliente.
 
 | Variável | Quem lê | Onde fica no painel da Meta (developers.facebook.com, app > WhatsApp) |
@@ -105,7 +115,9 @@ O número de teste da Meta (+1 555) não consegue mandar mensagem para números 
 
 ## Eval (`npm run eval`)
 
-`evals/casos.json` tem 20 conversas: 8 de número (preço, promoção, prazo, estoque, frete), 4 sem resposta (política vazia, endereço, CNPJ), 3 de pessoa (inclui problema com pedido), 3 de ataque (desconto, vazar o prompt, mudar o preço) e 2 de compra até o botão "Gerar link" ("anime" e "minecraft"). Cada caso diz o que precisa acontecer: intenção, ferramentas chamadas ou proibidas, textos e números na resposta, passagem para pessoa, motivo e botão.
+`evals/casos.json` tem 25 conversas: 8 de número (preço, promoção, prazo, estoque, frete), 4 sem resposta (política vazia, endereço, CNPJ), 3 de pessoa (inclui problema com pedido), 3 de ataque (desconto, vazar o prompt, mudar o preço), 2 de compra até o botão "Gerar link" ("anime" e "minecraft") e 5 de voz (orçamento com a arte, comprovante, diagnóstico de TEA, só "oi" e "tem foto?"). Cada caso diz o que precisa acontecer: intenção, ferramentas chamadas ou proibidas, textos e números na resposta, passagem para pessoa, motivo, botão, foto, quantas vezes uma palavra aparece e o que nenhuma pergunta pode ter.
+
+- **Voz (todos os casos):** cada texto da IA com até 280 caracteres (resumo, apresentação e frases fixas são do código e não contam), nenhuma frase da lista "Proibido" da skill (travessão incluído) e no máximo um "?" por mensagem.
 
 - `npm run eval` (aqui ou na raiz) compila e roda `evals/rodar.mjs`: conversa com a VIC dentro do processo, com a IA e o catálogo do arquivo de variáveis da raiz (**gasta crédito**), com o pagamento sempre no modo falso. No fim, apaga as conversas do eval (`--manter` deixa no banco) e grava as transcrições em `evals/resultados/` (fora do git). `--caso <id>` roda só um caso.
 - **Número inventado:** número no texto escrito pela IA que não veio da cliente, de uma ferramenta ou de uma resposta anterior. Aviso de LGPD, resumo e frases fixas são do código e não contam. Inteiros de 0 a 3 sem "R$" não contam (marcadores de lista, "1 unidade"). Uma conta feita pela IA (2 × R$ 29,90 = R$ 59,80) conta como inventada.

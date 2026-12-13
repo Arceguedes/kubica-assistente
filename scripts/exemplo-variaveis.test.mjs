@@ -37,3 +37,10 @@ test("tem as variáveis que o gateway lê para o WhatsApp", () => {
     assert.ok(nomes.includes(n), `falta ${n}`);
   }
 });
+
+test("tem as variáveis da voz da VIC (Prompt 9), com HEX_ATIVA=false", () => {
+  for (const n of ["WHATSAPP_HUMANO", "HEX_ATIVA", "LINK_PRIVACIDADE"]) {
+    assert.ok(nomes.includes(n), `falta ${n}`);
+  }
+  assert.match(exemplo, /^HEX_ATIVA=false$/m);
+});

@@ -133,6 +133,25 @@ describe('NuvemshopCatalogo (fetch simulado)', () => {
     });
   });
 
+  it('1ª foto (menor position, só https) e link da página (canonical_url)', async () => {
+    const { catalogo } = montar(
+      resposta([
+        {
+          ...PRODUTO,
+          images: [
+            { src: 'https://cdn.exemplo/2.png', position: 2 },
+            { src: 'http://cdn.exemplo/0.png', position: 0 },
+            { src: 'https://cdn.exemplo/1.png', position: 1 },
+          ],
+          canonical_url: 'https://loja.exemplo/produtos/pikachu/',
+        },
+      ]),
+    );
+    const [p] = await catalogo.listar();
+    expect(p.foto).toBe('https://cdn.exemplo/1.png');
+    expect(p.link).toBe('https://loja.exemplo/produtos/pikachu/');
+  });
+
   it('ignora escondido e sem variação com preço', async () => {
     const { catalogo } = montar(
       resposta([

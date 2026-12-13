@@ -1,3 +1,4 @@
+import { FRASE_PASSAGEM_HEX } from '../frases.js';
 import { FalsoModelo, textoSimples } from '../ia/adaptadores/falso.modelo.js';
 import {
   Classificador,
@@ -93,12 +94,15 @@ describe('rotear', () => {
     });
   });
 
-  it('orçamento vai para a HEX quando ela existir', () => {
-    expect(rotear('orcamento', ['vic'])).toMatchObject({
+  it('orçamento: HEX_ATIVA=false → FRASE_ORCAMENTO; true → HEX (ou a passagem para ela)', () => {
+    expect(rotear('orcamento', ['vic'])).toEqual({ tipo: 'orcamento' });
+    expect(rotear('orcamento', ['vic', 'hex'])).toEqual({ tipo: 'orcamento' });
+    expect(rotear('orcamento', ['vic'], true)).toMatchObject({
       tipo: 'pessoa',
       motivo: 'orcamento',
+      frase: FRASE_PASSAGEM_HEX,
     });
-    expect(rotear('orcamento', ['vic', 'hex'])).toEqual({
+    expect(rotear('orcamento', ['vic', 'hex'], true)).toEqual({
       tipo: 'agente',
       agente: 'hex',
     });

@@ -24,7 +24,7 @@ export function criarBuscarProdutos(
       nome: 'buscar_produtos',
       descricao:
         'Busca produtos prontos no catálogo da Kubica. Devolve até 3 opções com as variações ' +
-        'disponíveis e o preço de cada uma. Use depois de entender o que a cliente quer ' +
+        'disponíveis, o preço de cada uma, a foto e o link da página do produto. Use depois de entender o que a cliente quer ' +
         '(para quem é ou para que vai usar; tema ou cor). Mostre só o que a ferramenta devolver, ' +
         'com o preço exatamente como veio. Sem resultado, ela devolve até 3 alternativas em estoque.',
       parametros: {
@@ -68,8 +68,8 @@ export function criarBuscarProdutos(
         aviso: `nenhum produto para "${termo}"`,
         alternativas,
         instrucao: alternativas.length
-          ? 'Diga em 1 frase que não há produto para esse termo e ofereça estas alternativas em estoque, ' +
-            'com nome, variações e preço exatamente como vieram. Não pergunte outro tema antes de oferecer.'
+          ? 'Diga em 1 frase curta que não há produto para esse termo e ofereça estas alternativas em estoque, ' +
+            '1 linha cada, só com nome e preço exatamente como vieram. Não pergunte outro tema antes de oferecer.'
           : 'Não há produto em estoque agora. Diga isso em 1 frase e ofereça chamar a equipe. Não invente produto.',
       });
 
@@ -92,12 +92,17 @@ export function criarBuscarProdutos(
   };
 }
 
-/** Até 3 produtos com variações disponíveis e preço formatado pelo código. */
-function paraOpcoes(lista: Produto[]) {
+/**
+ * Até 3 produtos com variações disponíveis e preço formatado pelo código,
+ * com a 1ª foto e o link da página quando a loja tiver.
+ */
+export function paraOpcoes(lista: Produto[]) {
   return lista
     .map((p) => ({
       id: p.id,
       nome: p.nome,
+      ...(p.foto ? { foto: p.foto } : {}),
+      ...(p.link ? { link: p.link } : {}),
       variacoes: p.variacoes.filter(disponivel).map((v) => ({
         id: v.id,
         nome: v.nome || 'única',

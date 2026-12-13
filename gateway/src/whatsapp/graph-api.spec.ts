@@ -33,6 +33,46 @@ function chamada(fetcher: ReturnType<typeof vi.fn>, n = 0) {
 }
 
 describe('GraphApi: JSON exato enviado à Cloud API', () => {
+  it('imagem por link com legenda (image.link + image.caption, até 1024)', async () => {
+    const { graph, fetcher } = montar();
+    await graph.enviarImagem(WA_ID, {
+      url: 'https://cdn.exemplo/f.png',
+      legenda: 'x'.repeat(1100),
+    });
+    expect(chamada(fetcher).corpo).toEqual({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: WA_ID,
+      type: 'image',
+      image: { link: 'https://cdn.exemplo/f.png', caption: 'x'.repeat(1024) },
+    });
+  });
+
+  it('botão de link (interactive cta_url; título até 20)', async () => {
+    const { graph, fetcher } = montar();
+    await graph.enviarLink(WA_ID, 'Orçamento é com a equipe', {
+      titulo: 'Falar com a equipe agora mesmo',
+      url: 'https://wa.me/5585900000000',
+    });
+    expect(chamada(fetcher).corpo).toEqual({
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: WA_ID,
+      type: 'interactive',
+      interactive: {
+        type: 'cta_url',
+        body: { text: 'Orçamento é com a equipe' },
+        action: {
+          name: 'cta_url',
+          parameters: {
+            display_text: 'Falar com a equipe a',
+            url: 'https://wa.me/5585900000000',
+          },
+        },
+      },
+    });
+  });
+
   it('texto', async () => {
     const { graph, fetcher } = montar();
     expect(await graph.enviarTexto(WA_ID, 'Oi! Eu sou a VIC.')).toBe(true);

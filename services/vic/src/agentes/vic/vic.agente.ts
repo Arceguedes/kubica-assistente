@@ -1,7 +1,9 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { BuscaCatalogo } from '../../catalogo/busca/busca-catalogo.js';
+import { Catalogo } from '../../catalogo/catalogo.js';
 import { EventosService } from '../../eventos/eventos.service.js';
 import { criarBuscarProdutos } from '../../ferramentas/buscar-produtos.js';
+import { criarMostrarFoto } from '../../ferramentas/mostrar-foto.js';
 import { consultarPolitica } from '../../ferramentas/consultar-politica.js';
 import { criarPrepararPedido } from '../../ferramentas/preparar-pedido.js';
 import { PedidosService } from '../../pedidos/pedidos.service.js';
@@ -20,11 +22,13 @@ export function ferramentasDaVic(
   busca: BuscaCatalogo,
   eventos: Pick<EventosService, 'registrar'>,
   pedidos: Pick<PedidosService, 'preparar'>,
+  catalogo: Pick<Catalogo, 'obter'>,
 ): FerramentaExecutavel[] {
   return [
     consultarPrazo,
     consultarPolitica,
     criarBuscarProdutos(busca, eventos),
+    criarMostrarFoto(catalogo),
     criarPrepararPedido(pedidos, eventos, 'vic'),
   ];
 }
@@ -41,10 +45,11 @@ export class VicAgente extends Agente {
     @Inject(BuscaCatalogo) busca: BuscaCatalogo,
     @Inject(EventosService) eventos: Pick<EventosService, 'registrar'>,
     @Inject(PedidosService) pedidos: Pick<PedidosService, 'preparar'>,
+    @Inject(Catalogo) catalogo: Pick<Catalogo, 'obter'>,
   ) {
     super();
     this.ferramentas = new RegistroFerramentas(
-      ferramentasDaVic(busca, eventos, pedidos),
+      ferramentasDaVic(busca, eventos, pedidos, catalogo),
     );
   }
 
@@ -52,7 +57,7 @@ export class VicAgente extends Agente {
     return rodarLaco({
       conversaId: entrada.conversaId,
       modelo: this.modelo,
-      sistema: sistemaDoTurno(entrada.intencao),
+      sistema: sistemaDoTurno(entrada.intencao, entrada.contexto),
       mensagens: entrada.mensagens,
       ferramentas: this.ferramentas,
       maxTokens: MAX_TOKENS,

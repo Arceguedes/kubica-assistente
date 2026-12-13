@@ -18,9 +18,23 @@ export interface Botao {
   titulo: string;
 }
 
+/** Foto de produto (URL https pública) com legenda. */
+export interface Imagem {
+  url: string;
+  legenda: string;
+}
+
+/** Botão que abre um endereço (ex.: wa.me do WhatsApp humano). */
+export interface Link {
+  titulo: string;
+  url: string;
+}
+
 export interface Envio {
   enviarTexto(para: string, texto: string): Promise<boolean>;
   enviarBotoes(para: string, corpo: string, botoes: Botao[]): Promise<boolean>;
+  enviarImagem(para: string, imagem: Imagem): Promise<boolean>;
+  enviarLink(para: string, corpo: string, link: Link): Promise<boolean>;
   marcarLida(mensagemId: string): Promise<boolean>;
 }
 

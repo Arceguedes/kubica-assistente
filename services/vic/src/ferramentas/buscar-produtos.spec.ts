@@ -1,5 +1,9 @@
 import type { Produto } from '../catalogo/catalogo.js';
-import { criarBuscarProdutos, MAX_OPCOES } from './buscar-produtos.js';
+import {
+  criarBuscarProdutos,
+  MAX_OPCOES,
+  paraOpcoes,
+} from './buscar-produtos.js';
 import { ErroFerramenta } from './ferramenta.js';
 
 /** Busca fixa: devolve a lista na ordem, respeitando o limite. */
@@ -151,5 +155,30 @@ describe('buscar_produtos', () => {
     expect(
       produtos[0].variacoes.map((v: { preco: string }) => v.preco),
     ).toEqual(['de R$ 39,90 por R$ 29,90', 'R$ 39,90']);
+  });
+});
+
+describe('paraOpcoes: foto e link', () => {
+  it('a 1ª foto e o link da página vão junto quando a loja tem', () => {
+    const [comFoto, semFoto] = paraOpcoes([
+      {
+        id: 'a',
+        nome: 'Com foto',
+        foto: 'https://cdn.exemplo/a.png',
+        link: 'https://loja.exemplo/produtos/a/',
+        variacoes: [{ id: 'v', nome: '', precoCentavos: 1000, estoque: null }],
+      },
+      {
+        id: 'b',
+        nome: 'Sem foto',
+        variacoes: [{ id: 'w', nome: '', precoCentavos: 1000, estoque: null }],
+      },
+    ]);
+    expect(comFoto).toMatchObject({
+      foto: 'https://cdn.exemplo/a.png',
+      link: 'https://loja.exemplo/produtos/a/',
+    });
+    expect(semFoto).not.toHaveProperty('foto');
+    expect(semFoto).not.toHaveProperty('link');
   });
 });

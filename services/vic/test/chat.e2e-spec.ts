@@ -26,7 +26,12 @@ import { FETCH_AVISO } from './../src/avisos/aviso-cliente.js';
 import { LimpezaService } from './../src/lgpd/limpeza.service.js';
 import { PessoaService } from './../src/pessoa/pessoa.service.js';
 import { PERGUNTA_NUMERO_PEDIDO } from './../src/pessoa/problema-pedido.js';
-import { AVISO_LGPD, FRASE_EQUIPE } from './../src/frases.js';
+import {
+  AVISO_LGPD,
+  FRASE_EQUIPE,
+  FRASE_PRECO_MUDOU,
+  FRASE_RESUMO_VENCIDO,
+} from './../src/frases.js';
 
 /** Modelo falso que cada teste reprograma (sem crédito). */
 class ModeloDeTeste extends ModeloLinguagem {
@@ -195,7 +200,7 @@ describe('Chat (e2e)', () => {
       throw new Error('IA fora do ar');
     });
 
-    const r1 = await conversar(conversaId, 'oi');
+    const r1 = await conversar(conversaId, 'qual o prazo pra Fortaleza?');
     expect(r1.text).toBe(`${AVISO_LGPD}\n\n${FRASE_EQUIPE}`);
 
     const { rows } = await pool.query(
@@ -316,15 +321,20 @@ describe('Chat (e2e)', () => {
       401,
     );
 
-    modelo.roteiro(textoSimples('Oi! Que bom te ver.'));
+    // O "Oi!" da IA sai: a apresentação do código já cumprimentou.
+    modelo.roteiro(textoSimples('Oi! Tem sim, o Pikachu.'));
     const r1 = await canal('mensagem', {
       contato: waId,
-      mensagem: 'oi',
+      mensagem: 'tem chaveiro de pokemon?',
+      nome: 'Ana Teste',
     }).expect(200);
     expect(r1.body).toEqual({
-      texto: `${AVISO_LGPD}\n\nOi! Que bom te ver.`,
+      texto: `${AVISO_LGPD}\n\nTem sim, o Pikachu.`,
       botoes: [],
     });
+    expect(modelo.atual.pedidos.at(-1)?.sistema).toContain(
+      'Nome do perfil do WhatsApp: Ana Teste',
+    );
 
     modelo.roteiro(
       chamada('t1', 'preparar_pedido', {
@@ -400,6 +410,79 @@ describe('Chat (e2e)', () => {
       contato: waId,
       texto: 'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
     });
+  });
+
+  it('Gerar link horas depois (caso da /demo): 9 h ainda gera; 25 h ou preço mudado, 1 linha e sem equipe', async () => {
+    const waId = `5585${Date.now()}`.slice(0, 13);
+    const canal = (rota: string, corpo: object) =>
+      request(app.getHttpServer())
+        .post(`/canais/whatsapp/${rota}`)
+        .set('x-canal-token', 'canal-e2e')
+        .send(corpo);
+    const resumo = async () => {
+      modelo.roteiro(
+        chamada('t1', 'preparar_pedido', {
+          itens: [
+            {
+              produto_id: 'chaveiro-pikachu',
+              variacao_id: 'chaveiro-pikachu-amarelo',
+              quantidade: 1,
+            },
+          ],
+          nome_completo: 'Ana Souza',
+          email: 'ana@exemplo.com',
+          uf: 'CE',
+        }),
+        textoSimples('Confere o resumo.'),
+      );
+      const r = await canal('mensagem', {
+        contato: waId,
+        mensagem: 'quero 1 chaveiro pikachu amarelo',
+      }).expect(200);
+      const id = (r.body.botoes[0] as { id: string }).id;
+      return { botaoId: id, pedidoId: id.replace('gerar_link:', '') };
+    };
+    const envelhecer = (pedidoId: string, horas: number) =>
+      pool.query(
+        `UPDATE pedidos SET criado_em = now() - make_interval(hours => $2) WHERE id = $1`,
+        [pedidoId, horas],
+      );
+
+    // 25 h depois: venceu. 1 linha, pedido expirado, ninguém chamado.
+    const velho = await resumo();
+    await envelhecer(velho.pedidoId, 25);
+    const r1 = await canal('botao', { contato: waId, botaoId: velho.botaoId });
+    expect(r1.body).toEqual({ texto: FRASE_RESUMO_VENCIDO, botoes: [] });
+
+    // Preço mudou desde o resumo.
+    const mudado = await resumo();
+    await pool.query(
+      'UPDATE pedido_itens SET preco_unit_centavos = 1 WHERE pedido_id = $1',
+      [mudado.pedidoId],
+    );
+    const r2 = await canal('botao', { contato: waId, botaoId: mudado.botaoId });
+    expect(r2.body).toEqual({ texto: FRASE_PRECO_MUDOU, botoes: [] });
+
+    // 9 h depois e o mesmo preço: o link sai.
+    const nove = await resumo();
+    await envelhecer(nove.pedidoId, 9);
+    const r3 = await canal('botao', { contato: waId, botaoId: nove.botaoId });
+    expect(r3.body.texto).toMatch(/^Pronto! Aqui está o link para pagar: http/);
+
+    const { rows } = await pool.query(
+      `SELECT p.id, p.estado, c.estado AS conversa,
+              (SELECT count(*)::int FROM passagens_pessoa pp WHERE pp.conversa_id = c.id) AS passagens
+         FROM pedidos p JOIN conversas c ON c.id = p.conversa_id
+        WHERE p.id = ANY($1)`,
+      [[velho.pedidoId, mudado.pedidoId, nove.pedidoId]],
+    );
+    const estado = new Map(rows.map((r) => [r.id, r.estado]));
+    expect(estado.get(velho.pedidoId)).toBe('expirado');
+    expect(estado.get(mudado.pedidoId)).toBe('expirado');
+    expect(estado.get(nove.pedidoId)).toBe('link_gerado');
+    expect(rows.every((r) => r.conversa === 'bot' && r.passagens === 0)).toBe(
+      true,
+    );
   });
 
   it('Gerar link e pago (pagamento falso): link único, pedido pago, mensagens e eventos', async () => {

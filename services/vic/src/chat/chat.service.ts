@@ -1,4 +1,5 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   ConversasRepository,
   type Canal,
@@ -11,15 +12,31 @@ import {
   PERGUNTA_NUMERO_PEDIDO,
   Reconhecimento,
 } from '../pessoa/problema-pedido.js';
-import { SaidaConversa, type Acao } from '../ferramentas/ferramenta.js';
-import { AVISO_LGPD, FRASE_EQUIPE } from '../frases.js';
+import {
+  SaidaConversa,
+  type Acao,
+  type Imagem,
+} from '../ferramentas/ferramenta.js';
+import {
+  abertura,
+  FRASE_EQUIPE,
+  FRASE_ORCAMENTO,
+  PERGUNTA_INICIAL,
+  TITULO_BOTAO_EQUIPE,
+} from '../frases.js';
+import { nomeDoPerfil, ufPeloDdd } from '../canais/contexto-contato.js';
 import type { FimLaco } from '../ia/laco-ferramentas.js';
 import type { Mensagem } from '../ia/modelo-linguagem.js';
 import {
   PessoaService,
   type MotivoPassagem,
 } from '../pessoa/pessoa.service.js';
-import { AGENTES, type Agente, type NomeAgente } from '../roteador/agente.js';
+import {
+  AGENTES,
+  type Agente,
+  type ContextoTurno,
+  type NomeAgente,
+} from '../roteador/agente.js';
 import {
   Classificador,
   type Classificacao,
@@ -35,6 +52,49 @@ export interface OpcoesResposta {
    * Sem isto (canal api), cada botão vira uma linha de texto.
    */
   acoes?: Acao[];
+  /** Fotos de produto (o gateway manda como imagem); sem isto, linha de texto. */
+  imagens?: Imagem[];
+  /** WhatsApp: nome do perfil da cliente (contacts[].profile.name). */
+  nomePerfil?: string;
+}
+
+/** Variáveis que mudam a conversa (lidas do ambiente). */
+export interface ConfigConversa {
+  hexAtiva: boolean;
+  /** wa.me do WhatsApp humano (botão do FRASE_ORCAMENTO); vazio = sem botão. */
+  whatsappHumano?: string;
+  linkPrivacidade?: string;
+}
+
+export function lerConfigConversa(
+  get: (chave: string) => string | undefined,
+): ConfigConversa {
+  const numero = (get('WHATSAPP_HUMANO') ?? '').replace(/\D/g, '');
+  const link = (get('LINK_PRIVACIDADE') ?? '').trim();
+  return {
+    hexAtiva: (get('HEX_ATIVA') ?? '').trim().toLowerCase() === 'true',
+    ...(numero ? { whatsappHumano: `https://wa.me/${numero}` } : {}),
+    ...(link ? { linkPrivacidade: link } : {}),
+  };
+}
+
+/** Mensagem que é só cumprimento ("oi", "bom dia", "oie, tudo bem?"). */
+export function soSaudacao(mensagem: string): boolean {
+  const t = mensagem
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /^(o+i+e*|o+la+|opa+|ei+|e ai|eai|bo+m dia+|boa tarde+|boa noite+|hey|hello|hi)( vic| kubica)?( tudo (bem|bom|certo)| td (bem|bom))?$/.test(
+    t,
+  );
+}
+
+/** Tira o "Oi!"/"Olá!" do começo do texto da IA (a apresentação já cumprimentou). */
+export function semCumprimento(texto: string): string {
+  return texto.replace(/^\s*(o+i+e*|ol[aá]+|opa+)\b[\s!,.]*/i, '');
 }
 
 /**
@@ -49,6 +109,7 @@ export interface OpcoesResposta {
 export class ChatService {
   private readonly logger = new Logger(ChatService.name);
   private readonly agentes: Map<NomeAgente, Agente>;
+  private readonly config: ConfigConversa;
 
   constructor(
     private readonly repo: ChatRepository,
@@ -58,8 +119,10 @@ export class ChatService {
     private readonly classificador: Classificador,
     @Inject(AGENTES) agentes: Agente[],
     private readonly reconhecimento: Reconhecimento,
+    @Optional() config?: ConfigService,
   ) {
     this.agentes = new Map(agentes.map((a) => [a.nome, a]));
+    this.config = lerConfigConversa((k) => config?.get<string>(k));
   }
 
   async *responder(
@@ -81,9 +144,30 @@ export class ChatService {
       return;
     }
 
+    const primeira = !conversa.avisoLgpdEm;
     let resposta = '';
-    if (!conversa.avisoLgpdEm) {
-      resposta = `${AVISO_LGPD}\n\n`;
+    if (primeira && soSaudacao(mensagem)) {
+      // Só "oi": a apresentação com a pergunta inicial, sem IA (uma saudação só).
+      resposta = `${abertura(this.config.linkPrivacidade)}\n${PERGUNTA_INICIAL}`;
+      yield resposta;
+      await this.eventos.registrar({
+        conversaId,
+        tipo: 'intencao',
+        agente: 'vic',
+        dados: { intencao: 'duvida', origem: 'regra' },
+      });
+      await this.repo.gravarTroca(conversaId, mensagem, resposta, 'vic');
+      await this.conversas.marcarAvisoLgpd(conversaId);
+      await this.eventos.registrar({
+        conversaId,
+        agente: 'vic',
+        tipo: 'resposta_enviada',
+        duracaoMs: Date.now() - inicio,
+      });
+      return;
+    }
+    if (primeira) {
+      resposta = `${abertura(this.config.linkPrivacidade)}\n\n`;
       yield resposta;
     }
 
@@ -98,7 +182,11 @@ export class ChatService {
           mensagem,
           conversa.intencao,
         );
-    const destino = rotear(intencao, [...this.agentes.keys()]);
+    const destino = rotear(
+      intencao,
+      [...this.agentes.keys()],
+      this.config.hexAtiva,
+    );
     const nomeAgente = destino.tipo === 'agente' ? destino.agente : null;
     await this.conversas.marcarIntencao(conversaId, intencao, nomeAgente);
     await this.eventos.registrar({
@@ -127,6 +215,15 @@ export class ChatService {
         fatos = { intencao, numeroPedido: numero ?? null };
       }
       yield texto;
+    } else if (destino.tipo === 'orcamento') {
+      // Orçamento sem HEX: frase fixa com o botão do WhatsApp humano; o bot segue.
+      texto = FRASE_ORCAMENTO;
+      yield texto;
+      const extra = this.botaoEquipe(opcoes);
+      if (extra) {
+        texto += extra;
+        yield extra;
+      }
     } else if (destino.tipo === 'pessoa' || !agente) {
       // Problema, pedido de pessoa ou orçamento sem HEX: frase fixa, sem IA.
       texto = destino.tipo === 'pessoa' ? destino.frase : FRASE_EQUIPE;
@@ -134,6 +231,19 @@ export class ChatService {
       yield texto;
     } else {
       let fim: FimLaco | 'falha_ia' = 'ok';
+      const contexto: ContextoTurno = {
+        ...(opcoes.canal ? { canal: opcoes.canal } : {}),
+        primeiraMensagem: primeira,
+      };
+      const nome = nomeDoPerfil(opcoes.nomePerfil);
+      if (nome) contexto.nomePerfil = nome;
+      const uf =
+        opcoes.canal === 'whatsapp' && opcoes.contato
+          ? ufPeloDdd(opcoes.contato)
+          : undefined;
+      if (uf) contexto.ufPresumida = uf;
+      // Na 1ª mensagem, segura o começo do texto para tirar um "Oi!" repetido.
+      let inicioIa = primeira ? '' : undefined;
       try {
         const passos = agente.responder({
           conversaId,
@@ -141,6 +251,7 @@ export class ChatService {
           mensagens: montarMensagens(historico, mensagem),
           saida,
           intencao,
+          contexto,
         });
         for (;;) {
           const passo = await passos.next();
@@ -148,8 +259,20 @@ export class ChatService {
             fim = passo.value;
             break;
           }
-          texto += passo.value;
-          yield passo.value;
+          let pedaco = passo.value;
+          if (inicioIa !== undefined) {
+            inicioIa += pedaco;
+            if (inicioIa.trim().length < 12) continue;
+            pedaco = semCumprimento(inicioIa);
+            inicioIa = undefined;
+          }
+          texto += pedaco;
+          yield pedaco;
+        }
+        if (inicioIa) {
+          const pedaco = semCumprimento(inicioIa);
+          texto += pedaco;
+          if (pedaco) yield pedaco;
         }
       } catch (err) {
         fim = 'falha_ia';
@@ -163,8 +286,18 @@ export class ChatService {
         texto += frase;
         yield frase;
       } else {
-        // Resumo e botões montados pelo código vão depois do texto da IA.
+        // A IA respondeu a frase do orçamento: o código põe o botão.
+        if (texto.trim() === FRASE_ORCAMENTO) {
+          const extra = this.botaoEquipe(opcoes);
+          if (extra) {
+            texto += extra;
+            yield extra;
+          }
+        }
+        // Resumo, fotos e botões montados pelo código vão depois do texto da IA.
         const extra = [...saida.anexos];
+        if (opcoes.imagens) opcoes.imagens.push(...saida.imagens);
+        else extra.push(...saida.imagens.map(textoDaImagem));
         if (opcoes.acoes) opcoes.acoes.push(...saida.acoes);
         else extra.push(...saida.acoes.map(textoDaAcao));
         if (extra.length > 0) {
@@ -178,7 +311,7 @@ export class ChatService {
 
     const agenteFinal = nomeAgente ?? 'vic';
     await this.repo.gravarTroca(conversaId, mensagem, resposta, agenteFinal);
-    if (!conversa.avisoLgpdEm) await this.conversas.marcarAvisoLgpd(conversaId);
+    if (primeira) await this.conversas.marcarAvisoLgpd(conversaId);
     if (motivo) {
       await this.pessoa.passar(conversaId, motivo, agenteFinal, fatos);
     }
@@ -188,6 +321,20 @@ export class ChatService {
       tipo: 'resposta_enviada',
       duracaoMs: Date.now() - inicio,
     });
+  }
+  /** Botão "Falar com a equipe" (wa.me/WHATSAPP_HUMANO), se a variável tiver valor. */
+  private botaoEquipe(opcoes: OpcoesResposta): string {
+    if (!this.config.whatsappHumano) return '';
+    const acao: Acao = {
+      tipo: 'url',
+      url: this.config.whatsappHumano,
+      titulo: TITULO_BOTAO_EQUIPE,
+    };
+    if (opcoes.acoes) {
+      opcoes.acoes.push(acao);
+      return '';
+    }
+    return `\n\n${textoDaAcao(acao)}`;
   }
 }
 
@@ -199,8 +346,11 @@ export function motivoPlanoB(
 ): MotivoPassagem | undefined {
   if (fim === 'falha_ia') return 'falha_ia';
   if (fim === 'limite_ferramentas') return 'limite_ferramentas';
-  if (!texto.trim() && !saida?.anexos.length) return 'resposta_vazia';
-  if (texto.trim() === FRASE_EQUIPE) return 'ia_pediu_equipe';
+  if (!texto.trim() && !saida?.anexos.length && !saida?.imagens.length) {
+    return 'resposta_vazia';
+  }
+  // A IA chamou a equipe (sozinha ou no fim da resposta): passa para pessoa.
+  if (texto.trim().endsWith(FRASE_EQUIPE)) return 'ia_pediu_equipe';
   return undefined;
 }
 
@@ -225,5 +375,12 @@ export function montarMensagens(
  * No WhatsApp, o gateway transforma a ação em botão interativo.
  */
 export function textoDaAcao(acao: Acao): string {
-  return `[${acao.titulo}] POST /pedidos/${acao.pedidoId}/confirmar`;
+  return acao.tipo === 'url'
+    ? `[${acao.titulo}] ${acao.url}`
+    : `[${acao.titulo}] POST /pedidos/${acao.pedidoId}/confirmar`;
+}
+
+/** Foto no canal api: uma linha com a URL e a legenda. */
+export function textoDaImagem(imagem: Imagem): string {
+  return `[Foto] ${imagem.url}\n${imagem.legenda}`;
 }

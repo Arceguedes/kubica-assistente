@@ -1,4 +1,5 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { FRASE_PRECO_MUDOU, FRASE_RESUMO_VENCIDO } from '../frases.js';
 import type {
   Pedido,
   PedidosRepository,
@@ -56,6 +57,9 @@ function montar(pedido: Pedido = PEDIDO, provedor = new FalsoPagamento()) {
   const pessoa = { passar: vi.fn().mockResolvedValue(undefined) };
   const chat = { gravarDoBot: vi.fn().mockResolvedValue(undefined) };
   const aviso = { avisar: vi.fn().mockResolvedValue(true) };
+  const conferencia = {
+    conferirResumo: vi.fn().mockResolvedValue('ok' as const),
+  };
   const service = new PagamentosService(
     repo as unknown as PagamentosRepository,
     pedidos as unknown as PedidosRepository,
@@ -64,8 +68,19 @@ function montar(pedido: Pedido = PEDIDO, provedor = new FalsoPagamento()) {
     pessoa,
     chat,
     aviso,
+    conferencia,
   );
-  return { service, repo, pedidos, eventos, pessoa, chat, aviso, provedor };
+  return {
+    service,
+    repo,
+    pedidos,
+    eventos,
+    pessoa,
+    chat,
+    aviso,
+    provedor,
+    conferencia,
+  };
 }
 
 describe('PagamentosService', () => {
@@ -89,9 +104,36 @@ describe('PagamentosService', () => {
     );
   });
 
-  it('resumo substituído (cancelado) não gera link', async () => {
-    const { service } = montar({ ...PEDIDO, estado: 'cancelado' });
-    await expect(service.gerarLink(PEDIDO.id)).rejects.toThrow('não vale mais');
+  it('resumo substituído (cancelado) não gera link: 1 linha oferecendo resumo novo', async () => {
+    const { service, pessoa, chat } = montar({
+      ...PEDIDO,
+      estado: 'cancelado',
+    });
+    await expect(service.gerarLink(PEDIDO.id)).rejects.toThrow(
+      FRASE_RESUMO_VENCIDO,
+    );
+    expect(chat.gravarDoBot).toHaveBeenCalledWith(
+      'c1',
+      FRASE_RESUMO_VENCIDO,
+      'vic',
+    );
+    expect(pessoa.passar).not.toHaveBeenCalled();
+  });
+
+  it('resumo vencido ou com preço mudado: expira o pedido e não chama a equipe', async () => {
+    for (const [situacao, frase] of [
+      ['vencido', FRASE_RESUMO_VENCIDO],
+      ['mudou', FRASE_PRECO_MUDOU],
+    ] as const) {
+      const { service, conferencia, pedidos, repo, pessoa } = montar();
+      conferencia.conferirResumo.mockResolvedValue(situacao);
+      const erro = await service.gerarLink(PEDIDO.id).catch((e: unknown) => e);
+      expect(erro).toBeInstanceOf(ConflictException);
+      expect((erro as Error).message).toBe(frase);
+      expect(pedidos.mudarEstado).toHaveBeenCalledWith(PEDIDO.id, 'expirado');
+      expect(repo.criar).not.toHaveBeenCalled();
+      expect(pessoa.passar).not.toHaveBeenCalled();
+    }
   });
 
   it('pedido inexistente: 404', async () => {

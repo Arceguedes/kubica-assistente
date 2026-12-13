@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { lerConfigWhatsapp, type ConfigWhatsapp } from './config-whatsapp.js';
-import type { Botao, CanalGateway } from './envio.js';
+import type { Botao, CanalGateway, Imagem, Link } from './envio.js';
 import { FETCH } from './graph-api.js';
 
 /** O que a página "Pagar (teste)" mostra (vem da VIC, sem dados pessoais). */
@@ -17,6 +17,8 @@ export interface PagamentoTeste {
 export interface RespostaVic {
   texto: string;
   botoes: Botao[];
+  imagens: Imagem[];
+  link?: Link;
 }
 
 /**
@@ -38,8 +40,13 @@ export class VicCliente {
     canal: CanalGateway,
     contato: string,
     mensagem: string,
+    nome?: string,
   ): Promise<RespostaVic> {
-    return this.postar(canal, 'mensagem', { contato, mensagem });
+    return this.postar(canal, 'mensagem', {
+      contato,
+      mensagem,
+      ...(nome ? { nome } : {}),
+    });
   }
 
   botao(
@@ -101,6 +108,11 @@ export class VicCliente {
     });
     if (!r.ok) throw new Error(`VIC respondeu HTTP ${r.status}`);
     const dados = (await r.json()) as Partial<RespostaVic>;
-    return { texto: dados.texto ?? '', botoes: dados.botoes ?? [] };
+    return {
+      texto: dados.texto ?? '',
+      botoes: dados.botoes ?? [],
+      imagens: dados.imagens ?? [],
+      ...(dados.link ? { link: dados.link } : {}),
+    };
   }
 }

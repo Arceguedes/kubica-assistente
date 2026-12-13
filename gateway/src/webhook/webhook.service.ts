@@ -29,6 +29,7 @@ interface StatusWhatsApp {
 }
 
 interface ValorWhatsApp {
+  contacts?: { wa_id?: string; profile?: { name?: string } }[];
   messages?: MensagemWhatsApp[];
   statuses?: StatusWhatsApp[];
 }
@@ -55,7 +56,7 @@ export class WebhookService {
       for (const mudanca of entrada?.changes ?? []) {
         const valor = mudanca?.value;
         for (const mensagem of valor?.messages ?? []) {
-          const recebida = paraRecebida(mensagem);
+          const recebida = paraRecebida(mensagem, valor?.contacts);
           if (!recebida) continue;
           this.logger.log(
             `mensagem wa_id=${mascararWaId(recebida.contato)} type=${recebida.tipo} id=${recebida.id} ` +
@@ -83,8 +84,14 @@ export class WebhookService {
   }
 }
 
-/** Texto (ou legenda) e id do botão clicado; sem from/id, ignora. */
-export function paraRecebida(m: MensagemWhatsApp): Recebida | undefined {
+/**
+ * Texto (ou legenda), id do botão clicado e nome do perfil (contacts[] do
+ * mesmo evento, pelo wa_id); sem from/id, ignora.
+ */
+export function paraRecebida(
+  m: MensagemWhatsApp,
+  contatos: ValorWhatsApp['contacts'] = [],
+): Recebida | undefined {
   if (!m.from || !m.id) return undefined;
   const botaoId =
     m.interactive?.type === 'button_reply'
@@ -104,5 +111,14 @@ export function paraRecebida(m: MensagemWhatsApp): Recebida | undefined {
     tipo: m.type ?? '?',
     texto,
     botaoId,
+    ...nomeDoPerfil(contatos, m.from),
   };
+}
+
+function nomeDoPerfil(
+  contatos: NonNullable<ValorWhatsApp['contacts']>,
+  waId: string,
+): { nome?: string } {
+  const nome = contatos.find((c) => c?.wa_id === waId)?.profile?.name?.trim();
+  return nome ? { nome } : {};
 }

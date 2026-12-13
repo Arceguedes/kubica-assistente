@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   BadRequestException,
   ConflictException,
   NotFoundException,
@@ -6,7 +7,7 @@ import {
 } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { FRASE_EQUIPE } from '../frases.js';
+import { FRASE_EQUIPE, FRASE_LINK_FALHOU } from '../frases.js';
 import { CanalGuard } from './canal.guard.js';
 import { CanaisController } from './canais.controller.js';
 
@@ -14,7 +15,11 @@ const PEDIDO = '11111111-2222-4333-8444-555555555555';
 const WA = '5585999991234';
 
 function montar(
-  opcoes: { contato?: string; conversaEmAndamento?: string } = {},
+  opcoes: {
+    contato?: string;
+    conversaEmAndamento?: string;
+    estadoAberto?: string;
+  } = {},
 ) {
   const chat = {
     responder: vi.fn(async function* (
@@ -36,6 +41,13 @@ function montar(
   };
   const pedidos = {
     obter: vi.fn().mockResolvedValue({ id: PEDIDO, conversaId: 'c1' }),
+    abertoDaConversa: vi
+      .fn()
+      .mockResolvedValue(
+        opcoes.estadoAberto
+          ? { id: PEDIDO, conversaId: 'c1', estado: opcoes.estadoAberto }
+          : undefined,
+      ),
   };
   const pagamentos = {
     gerarLink: vi
@@ -107,28 +119,86 @@ describe('CanaisController', () => {
     expect(inventado.pagamentos.gerarLink).not.toHaveBeenCalled();
   });
 
-  it('botão: resumo vencido devolve o aviso; falha do provedor, FRASE_EQUIPE', async () => {
+  it('botão: resumo vencido devolve o aviso; provedor fora, FRASE_EQUIPE; outra falha, tocar de novo', async () => {
     const a = montar();
+    const clicar = () =>
+      a.controller.botao('whatsapp', {
+        contato: WA,
+        botaoId: `gerar_link:${PEDIDO}`,
+      });
     a.pagamentos.gerarLink.mockRejectedValueOnce(
-      new ConflictException('Este resumo não vale mais.'),
+      new ConflictException('Esse resumo venceu.'),
     );
-    expect(
-      (
-        await a.controller.botao('whatsapp', {
-          contato: WA,
-          botaoId: `gerar_link:${PEDIDO}`,
-        })
-      ).texto,
-    ).toBe('Este resumo não vale mais.');
-    a.pagamentos.gerarLink.mockRejectedValueOnce(new Error('caiu'));
-    expect(
-      (
-        await a.controller.botao('whatsapp', {
-          contato: WA,
-          botaoId: `gerar_link:${PEDIDO}`,
-        })
-      ).texto,
-    ).toBe(FRASE_EQUIPE);
+    expect(await clicar()).toEqual({
+      texto: 'Esse resumo venceu.',
+      botoes: [],
+    });
+    a.pagamentos.gerarLink.mockRejectedValueOnce(
+      new BadGatewayException(FRASE_EQUIPE),
+    );
+    expect((await clicar()).texto).toBe(FRASE_EQUIPE);
+    a.pagamentos.gerarLink.mockRejectedValueOnce(new Error('banco caiu'));
+    expect(await clicar()).toEqual({
+      texto: FRASE_LINK_FALHOU,
+      botoes: [{ id: `gerar_link:${PEDIDO}`, titulo: 'Gerar link' }],
+    });
+  });
+
+  it('"Gerar link" escrito como texto com resumo aberto: confirma o pedido, sem IA', async () => {
+    const { controller, chat, pagamentos } = montar({
+      conversaEmAndamento: 'c1',
+      estadoAberto: 'resumo',
+    });
+    const r = await controller.mensagem('whatsapp', {
+      contato: WA,
+      mensagem: 'Gerar link',
+    });
+    expect(pagamentos.gerarLink).toHaveBeenCalledWith(PEDIDO);
+    expect(chat.responder).not.toHaveBeenCalled();
+    expect(r.texto).toBe('Pronto! Aqui está o link');
+
+    // Sem resumo aberto, é uma mensagem comum.
+    const sem = montar({ conversaEmAndamento: 'c1' });
+    await sem.controller.mensagem('whatsapp', {
+      contato: WA,
+      mensagem: 'gerar link',
+    });
+    expect(sem.pagamentos.gerarLink).not.toHaveBeenCalled();
+    expect(sem.chat.responder).toHaveBeenCalled();
+  });
+
+  it('mensagem: foto e botão de link saem à parte; nome do perfil vai para o chat', async () => {
+    const { controller, chat } = montar();
+    chat.responder.mockImplementationOnce(async function* (
+      _id: string,
+      _msg: string,
+      o: { acoes?: unknown[]; imagens?: unknown[] },
+    ) {
+      yield 'Olha ela aí';
+      o.imagens?.push({ url: 'https://cdn/f.png', legenda: 'Clicker' });
+      o.acoes?.push({
+        tipo: 'url',
+        url: 'https://wa.me/5585900000000',
+        titulo: 'Falar com a equipe',
+      });
+    });
+    const r = await controller.mensagem('whatsapp', {
+      contato: WA,
+      mensagem: 'tem foto?',
+      nome: 'Ana Souza',
+    });
+    expect(r).toEqual({
+      texto: 'Olha ela aí',
+      botoes: [],
+      imagens: [{ url: 'https://cdn/f.png', legenda: 'Clicker' }],
+      link: {
+        titulo: 'Falar com a equipe',
+        url: 'https://wa.me/5585900000000',
+      },
+    });
+    expect(chat.responder.mock.calls[0][2]).toMatchObject({
+      nomePerfil: 'Ana Souza',
+    });
   });
 });
 

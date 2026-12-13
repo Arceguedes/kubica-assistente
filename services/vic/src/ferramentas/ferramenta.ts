@@ -15,20 +15,28 @@ export interface FerramentaExecutavel {
   ): Promise<string>;
 }
 
-/** Botão que o código põe na resposta (no WhatsApp, botão interativo). */
-export interface Acao {
-  tipo: 'gerar_link';
-  pedidoId: string;
-  titulo: string;
+/**
+ * Botão que o código põe na resposta. gerar_link: botão de resposta (volta
+ * ao bot no clique); url: botão que abre um endereço (no WhatsApp, cta_url).
+ */
+export type Acao =
+  | { tipo: 'gerar_link'; pedidoId: string; titulo: string }
+  | { tipo: 'url'; url: string; titulo: string };
+
+/** Foto de produto (no WhatsApp, mensagem de imagem com legenda). */
+export interface Imagem {
+  url: string;
+  legenda: string;
 }
 
 /**
  * O que as ferramentas mandam direto para a cliente, sem passar pelo modelo:
- * textos montados pelo código (ex.: resumo do pedido) e botões.
+ * textos montados pelo código (ex.: resumo do pedido), botões e fotos.
  */
 export class SaidaConversa {
   readonly anexos: string[] = [];
   readonly acoes: Acao[] = [];
+  readonly imagens: Imagem[] = [];
 }
 
 /** O que o código (não o modelo) informa à ferramenta. */

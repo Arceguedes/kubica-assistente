@@ -3,7 +3,7 @@ import { DemoEnvio } from '../demo/demo.envio.js';
 import type { CanalGateway, Envio } from './envio.js';
 import { GraphApi } from './graph-api.js';
 import { mascararWaId } from './mascarar.js';
-import { VicCliente } from './vic.cliente.js';
+import { VicCliente, type RespostaVic } from './vic.cliente.js';
 
 /** O que interessa de uma mensagem recebida, venha do WhatsApp ou da /demo. */
 export interface Recebida {
@@ -15,10 +15,18 @@ export interface Recebida {
   texto?: string;
   /** interactive.button_reply.id (ou o botão clicado na demo) */
   botaoId?: string;
+  /** WhatsApp: nome do perfil (contacts[].profile.name). */
+  nome?: string;
 }
 
 /** Igual à FRASE_EQUIPE da VIC: sem resposta dela, a cliente não fica no vácuo. */
 export const FRASE_FALHA = 'Vou chamar a equipe da Kubica para te ajudar.';
+/** Clique que não chegou à VIC: sem equipe, a cliente toca de novo. */
+export const FRASE_BOTAO_FALHOU =
+  'Não consegui confirmar o pedido agora. Toca no botão de novo daqui a pouco?';
+export const TITULO_TENTAR_DE_NOVO = 'Tentar de novo';
+/** Espera antes da 2ª tentativa de levar o clique à VIC. */
+export const ESPERA_REPETIR_MS = 1500;
 export const FRASE_SO_TEXTO =
   'Por enquanto eu só consigo ler mensagens de texto. Pode me escrever?';
 /** A Meta pode repetir o mesmo webhook (até 7 dias): guardamos os ids vistos. */
@@ -43,6 +51,9 @@ export class AtendimentoService {
   ) {
     this.envios = { whatsapp: graph, demo };
   }
+
+  /** Espera entre tentativas (os testes trocam por 0). */
+  esperaRepetirMs = ESPERA_REPETIR_MS;
 
   envioDo(canal: CanalGateway): Envio {
     return this.envios[canal];
@@ -69,28 +80,64 @@ export class AtendimentoService {
   private async atender(m: Recebida): Promise<void> {
     const envio = this.envioDo(m.canal);
     await envio.marcarLida(m.id);
+    if (m.botaoId) return this.clique(m, m.botaoId);
     try {
-      let resposta;
-      if (m.botaoId) {
-        resposta = await this.vic.botao(m.canal, m.contato, m.botaoId);
-      } else if (m.texto?.trim()) {
-        resposta = await this.vic.mensagem(m.canal, m.contato, m.texto);
-      } else {
+      if (!m.texto?.trim()) {
         await envio.enviarTexto(m.contato, FRASE_SO_TEXTO);
         return;
       }
-      if (resposta.botoes.length > 0) {
-        await envio.enviarBotoes(m.contato, resposta.texto, resposta.botoes);
-      } else if (resposta.texto.trim()) {
-        await envio.enviarTexto(m.contato, resposta.texto);
-      }
-      // Texto vazio: conversa com a equipe (bot pausado), ninguém responde.
-    } catch (err) {
-      this.logger.error(
-        `falha ao atender ${m.canal} ${mascararWaId(m.contato)}: ${err instanceof Error ? err.message : String(err)}`,
+      await this.enviar(
+        m,
+        await this.vic.mensagem(m.canal, m.contato, m.texto, m.nome),
       );
+    } catch (err) {
+      this.registrarFalha(m, err);
       await envio.enviarTexto(m.contato, FRASE_FALHA);
     }
+  }
+
+  /**
+   * Clique em botão: sempre vai para a VIC (confirmação do pedido). Se ela
+   * não responder, tenta de novo uma vez; sem resposta, pede para tocar de
+   * novo, com o mesmo botão, sem chamar a equipe (ninguém seria chamado).
+   */
+  private async clique(m: Recebida, botaoId: string): Promise<void> {
+    for (let tentativa = 1; tentativa <= 2; tentativa++) {
+      try {
+        await this.enviar(m, await this.vic.botao(m.canal, m.contato, botaoId));
+        return;
+      } catch (err) {
+        this.registrarFalha(m, err, tentativa);
+        if (tentativa === 1 && this.esperaRepetirMs > 0) {
+          await new Promise((r) => setTimeout(r, this.esperaRepetirMs));
+        }
+      }
+    }
+    await this.envioDo(m.canal).enviarBotoes(m.contato, FRASE_BOTAO_FALHOU, [
+      { id: botaoId, titulo: TITULO_TENTAR_DE_NOVO },
+    ]);
+  }
+
+  /** Texto (com botões ou botão de link) e depois as fotos. */
+  private async enviar(m: Recebida, resposta: RespostaVic): Promise<void> {
+    const envio = this.envioDo(m.canal);
+    if (resposta.botoes.length > 0) {
+      await envio.enviarBotoes(m.contato, resposta.texto, resposta.botoes);
+    } else if (resposta.link) {
+      await envio.enviarLink(m.contato, resposta.texto, resposta.link);
+    } else if (resposta.texto.trim()) {
+      await envio.enviarTexto(m.contato, resposta.texto);
+    }
+    // Texto vazio: conversa com a equipe (bot pausado), ninguém responde.
+    for (const imagem of resposta.imagens) {
+      await envio.enviarImagem(m.contato, imagem);
+    }
+  }
+
+  private registrarFalha(m: Recebida, err: unknown, tentativa?: number): void {
+    this.logger.error(
+      `falha ao atender ${m.canal} ${mascararWaId(m.contato)}${tentativa ? ` (clique, tentativa ${tentativa})` : ''}: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
 
   private lembrar(id: string): void {

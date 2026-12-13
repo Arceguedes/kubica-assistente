@@ -11,8 +11,15 @@ import { AvisoCliente } from '../avisos/aviso-cliente.js';
 import { formatarReais } from '../catalogo/dinheiro.js';
 import { ChatRepository } from '../chat/chat.repository.js';
 import { EventosService } from '../eventos/eventos.service.js';
-import { FRASE_EQUIPE, FRASE_PAGO, fraseLink } from '../frases.js';
+import {
+  FRASE_EQUIPE,
+  FRASE_PAGO,
+  FRASE_PRECO_MUDOU,
+  FRASE_RESUMO_VENCIDO,
+  fraseLink,
+} from '../frases.js';
 import { PedidosRepository } from '../pedidos/pedidos.repository.js';
+import { PedidosService } from '../pedidos/pedidos.service.js';
 import { PessoaService } from '../pessoa/pessoa.service.js';
 import {
   PagamentosRepository,
@@ -56,6 +63,8 @@ export class PagamentosService {
     private readonly chat: Pick<ChatRepository, 'gravarDoBot'>,
     @Inject(AvisoCliente)
     private readonly aviso: Pick<AvisoCliente, 'avisar'>,
+    @Inject(PedidosService)
+    private readonly conferencia: Pick<PedidosService, 'conferirResumo'>,
   ) {}
 
   get provedorNome(): string {
@@ -69,10 +78,22 @@ export class PagamentosService {
     const existente = await this.repo.doPedido(pedido.id);
     if (existente) return this.resposta(existente);
 
-    if (pedido.estado !== 'resumo') {
-      throw new ConflictException(
-        'Este resumo não vale mais. Peça um resumo novo na conversa.',
-      );
+    // Resumo trocado, vencido ou com preço/estoque mudado: 1 linha
+    // oferecendo um resumo novo (sem equipe), gravada na conversa.
+    const situacao =
+      pedido.estado === 'resumo'
+        ? await this.conferencia.conferirResumo(pedido)
+        : 'vencido';
+    if (situacao !== 'ok') {
+      if (pedido.estado === 'resumo') {
+        await this.pedidos.mudarEstado(pedido.id, 'expirado');
+      }
+      const frase =
+        situacao === 'mudou' ? FRASE_PRECO_MUDOU : FRASE_RESUMO_VENCIDO;
+      if (pedido.conversaId) {
+        await this.chat.gravarDoBot(pedido.conversaId, frase, pedido.agente);
+      }
+      throw new ConflictException(frase);
     }
 
     let link;

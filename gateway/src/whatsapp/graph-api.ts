@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { lerConfigWhatsapp, type ConfigWhatsapp } from './config-whatsapp.js';
-import type { Botao, Envio } from './envio.js';
+import type { Botao, Envio, Imagem, Link } from './envio.js';
 import { mascararWaId } from './mascarar.js';
 
 /** Limites da Cloud API (documentação de mensagens, conferida em 2026-12-12). */
@@ -10,6 +10,8 @@ export const LIMITE_CORPO_BOTAO = 1024;
 export const LIMITE_TITULO_BOTAO = 20;
 export const LIMITE_ID_BOTAO = 256;
 export const MAX_BOTOES = 3;
+/** image.caption (mensagem de imagem) e body.text do cta_url. */
+export const LIMITE_LEGENDA = 1024;
 
 export type { Botao } from './envio.js';
 
@@ -76,6 +78,51 @@ export class GraphApi implements Envio {
               title: b.titulo.slice(0, LIMITE_TITULO_BOTAO),
             },
           })),
+        },
+      },
+    });
+  }
+
+  /**
+   * Foto por link (a Meta baixa da URL pública; JPEG, PNG ou WebP estático,
+   * até 5 MB), com legenda de até 1024 caracteres.
+   */
+  async enviarImagem(para: string, imagem: Imagem): Promise<boolean> {
+    return this.postar(para, {
+      type: 'image',
+      image: {
+        link: imagem.url,
+        caption: imagem.legenda.slice(0, LIMITE_LEGENDA),
+      },
+    });
+  }
+
+  /**
+   * Botão que abre um endereço (interactive cta_url): corpo até 1024
+   * caracteres e título até 20. Corpo maior: o texto vai antes.
+   */
+  async enviarLink(
+    para: string,
+    corpo: string,
+    link: Link,
+    corpoCurto = 'Toque no botão abaixo.',
+  ): Promise<boolean> {
+    let texto = corpo;
+    if (!corpo.trim() || corpo.length > LIMITE_CORPO_BOTAO) {
+      if (corpo.trim()) await this.enviarTexto(para, corpo);
+      texto = corpoCurto;
+    }
+    return this.postar(para, {
+      type: 'interactive',
+      interactive: {
+        type: 'cta_url',
+        body: { text: texto },
+        action: {
+          name: 'cta_url',
+          parameters: {
+            display_text: link.titulo.slice(0, LIMITE_TITULO_BOTAO),
+            url: link.url,
+          },
         },
       },
     });

@@ -1,4 +1,4 @@
-import { ChatService } from './chat.service.js';
+import { ChatService, motivoPlanoB } from './chat.service.js';
 import type { ChatRepository } from './chat.repository.js';
 import type {
   Conversa,
@@ -17,7 +17,14 @@ import { BuscaCatalogo } from '../catalogo/busca/busca-catalogo.js';
 import type { PedidosService } from '../pedidos/pedidos.service.js';
 import { sistemaDoTurno } from '../agentes/vic/prompt.js';
 import type { Classificador, Intencao } from '../roteador/classificador.js';
-import { AVISO_LGPD, FRASE_EQUIPE, FRASE_PASSAGEM_HEX } from '../frases.js';
+import type { ConfigService } from '@nestjs/config';
+import {
+  AVISO_LGPD,
+  FRASE_EQUIPE,
+  FRASE_ORCAMENTO,
+  FRASE_PASSAGEM_HEX,
+  PERGUNTA_INICIAL,
+} from '../frases.js';
 import {
   PERGUNTA_NUMERO_PEDIDO,
   type Reconhecimento,
@@ -32,6 +39,7 @@ function montar(
   conversa: Partial<Conversa> = {},
   intencao: Intencao = 'duvida',
   pedidos?: Pick<PedidosService, 'preparar'>,
+  variaveis: Record<string, string> = {},
 ) {
   const repo = {
     ultimas: vi.fn().mockResolvedValue(historico),
@@ -70,9 +78,11 @@ function montar(
         new BuscaCatalogo(new ArquivoCatalogo()),
         eventos,
         pedidos ?? { preparar: vi.fn() },
+        new ArquivoCatalogo(),
       ),
     ],
     reconhecimento as unknown as Reconhecimento,
+    { get: (k: string) => variaveis[k] } as unknown as ConfigService,
   );
   return {
     repo,
@@ -240,21 +250,58 @@ describe('ChatService', () => {
   });
 
   describe('LGPD', () => {
-    it('1ª resposta começa com o aviso, posto pelo código', async () => {
-      const { repo, service, conversas } = montar([], undefined, {
+    it('1ª resposta começa com a apresentação e o aviso; o "Oi" da IA sai (uma saudação só)', async () => {
+      const { repo, service, conversas, modelo } = montar([], undefined, {
         avisoLgpdEm: null,
       });
 
-      const texto = await consumir(service.responder(CONVERSA, 'oi'));
+      const texto = await consumir(
+        service.responder(CONVERSA, 'meu nome é Ana'),
+      );
 
-      expect(texto).toBe(`${AVISO}Oi, Ana!`);
+      expect(texto).toBe(`${AVISO}Ana!`);
+      expect(texto.match(/\bOi\b/g)).toHaveLength(1);
+      expect(modelo.pedidos[0].sistema).toContain('É a 1ª mensagem');
       expect(repo.gravarTroca).toHaveBeenCalledWith(
         CONVERSA,
-        'oi',
-        `${AVISO}Oi, Ana!`,
+        'meu nome é Ana',
+        `${AVISO}Ana!`,
         'vic',
       );
       expect(conversas.marcarAvisoLgpd).toHaveBeenCalledWith(CONVERSA);
+    });
+
+    it('só "oi" na 1ª mensagem: apresentação + pergunta, sem IA e com um único "Oi"', async () => {
+      const { service, modelo, classificador, conversas } = montar(
+        [],
+        undefined,
+        { avisoLgpdEm: null },
+      );
+
+      const texto = await consumir(service.responder(CONVERSA, 'oooi!'));
+
+      expect(texto).toBe(`${AVISO_LGPD}\n${PERGUNTA_INICIAL}`);
+      expect(texto).toContain('assistente virtual');
+      expect(texto.match(/\bOi\b/gi)).toHaveLength(1);
+      expect(texto.match(/\?/g)).toHaveLength(1);
+      expect(modelo.pedidos).toHaveLength(0);
+      expect(classificador.classificar).not.toHaveBeenCalled();
+      expect(conversas.marcarAvisoLgpd).toHaveBeenCalledWith(CONVERSA);
+    });
+
+    it('LINK_PRIVACIDADE com valor: o link vai no aviso', async () => {
+      const { service } = montar(
+        [],
+        undefined,
+        { avisoLgpdEm: null },
+        'duvida',
+        undefined,
+        { LINK_PRIVACIDADE: 'https://kubica.exemplo/privacidade' },
+      );
+      const texto = await consumir(service.responder(CONVERSA, 'bom dia'));
+      expect(texto).toContain(
+        'Uso seus dados só para este atendimento. https://kubica.exemplo/privacidade',
+      );
     });
 
     it('depois da 1ª, não repete o aviso', async () => {
@@ -460,12 +507,47 @@ describe('ChatService', () => {
       },
     );
 
-    it('orçamento sem a HEX registrada: frase da HEX, sem IA, e passa para pessoa', async () => {
+    it('orçamento com HEX_ATIVA=false: FRASE_ORCAMENTO com o botão do WhatsApp humano, sem IA e sem pausar o bot', async () => {
       const { modelo, service, pessoa } = montar(
         [],
         undefined,
         {},
         'orcamento',
+        undefined,
+        { WHATSAPP_HUMANO: '+55 (85) 90000-0000' },
+      );
+      const acoes: unknown[] = [];
+      const texto = await consumir(
+        service.responder(CONVERSA, 'vocês fazem clicker com a minha arte?', {
+          acoes: acoes as never,
+        }),
+      );
+      expect(texto).toBe(FRASE_ORCAMENTO);
+      expect(acoes).toEqual([
+        {
+          tipo: 'url',
+          url: 'https://wa.me/5585900000000',
+          titulo: 'Falar com a equipe',
+        },
+      ]);
+      expect(modelo.pedidos).toHaveLength(0);
+      expect(pessoa.passar).not.toHaveBeenCalled();
+
+      // Sem WHATSAPP_HUMANO: só a frase, sem botão.
+      const sem = montar([], undefined, {}, 'orcamento');
+      expect(
+        await consumir(sem.service.responder(CONVERSA, 'orçamento de placa')),
+      ).toBe(FRASE_ORCAMENTO);
+    });
+
+    it('orçamento com HEX_ATIVA=true e sem a HEX registrada: frase da HEX, sem IA, e passa para pessoa', async () => {
+      const { modelo, service, pessoa } = montar(
+        [],
+        undefined,
+        {},
+        'orcamento',
+        undefined,
+        { HEX_ATIVA: 'true' },
       );
 
       const texto = await consumir(
@@ -623,5 +705,15 @@ describe('ChatService', () => {
     expect(modelo.pedidos[0].sistema).toContain(
       'Intenção da mensagem atual (classificador): duvida.',
     );
+  });
+});
+
+describe('motivoPlanoB', () => {
+  it('FRASE_EQUIPE sozinha ou no fim da resposta: a IA chamou a equipe', () => {
+    expect(motivoPlanoB('ok', FRASE_EQUIPE)).toBe('ia_pediu_equipe');
+    expect(
+      motivoPlanoB('ok', `Não tenho o CNPJ aqui.\n\n${FRASE_EQUIPE}`),
+    ).toBe('ia_pediu_equipe');
+    expect(motivoPlanoB('ok', 'Tem sim, o Pikachu.')).toBeUndefined();
   });
 });

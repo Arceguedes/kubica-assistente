@@ -11,6 +11,11 @@ import {
 
 export const MAX_ITENS = 10;
 export const MAX_QUANTIDADE = 99;
+/** Depois disso o resumo vence: o clique em "Gerar link" pede um resumo novo. */
+export const VALIDADE_RESUMO_MS = 24 * 60 * 60_000;
+
+/** Resultado da conferência do resumo na hora do clique. */
+export type ConferenciaResumo = 'ok' | 'vencido' | 'mudou';
 
 export interface ItemPedidoNovo {
   produtoId: unknown;
@@ -101,6 +106,37 @@ export class PedidosService {
     };
     await this.repo.criar(pedido);
     return pedido;
+  }
+
+  /**
+   * Na hora do "Gerar link": o resumo ainda vale? Vence depois de 24 h; e
+   * preço, estoque ou variação que mudou no catálogo também invalidam.
+   */
+  async conferirResumo(
+    pedido: Pedido,
+    agora = Date.now(),
+  ): Promise<ConferenciaResumo> {
+    if (
+      pedido.criadoEm &&
+      agora - pedido.criadoEm.getTime() > VALIDADE_RESUMO_MS
+    ) {
+      return 'vencido';
+    }
+    for (const item of pedido.itens) {
+      const produto = await this.catalogo.obter(item.refProduto);
+      const variacao = produto?.variacoes.find(
+        (v) => v.id === item.refVariacao,
+      );
+      if (
+        !variacao ||
+        !disponivel(variacao) ||
+        variacao.precoCentavos !== item.precoUnitCentavos ||
+        (variacao.estoque !== null && item.quantidade > variacao.estoque)
+      ) {
+        return 'mudou';
+      }
+    }
+    return 'ok';
   }
 
   private async item(item: ItemPedidoNovo): Promise<ItemPedido | string> {

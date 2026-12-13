@@ -22,10 +22,10 @@ export interface Classificacao {
 }
 
 export const PROMPT_CLASSIFICADOR = `Você classifica a ÚLTIMA mensagem da cliente da Kubica, loja de impressão 3D (fidgets, chaveiros, peças geek), em UMA intenção:
-- duvida: pergunta sobre produto, prazo, frete, trocas, cuidados, pagamento, ou só um cumprimento.
+- duvida: pergunta sobre produto, prazo, frete, trocas, cuidados, pagamento, foto de produto, aviso de que mandou o comprovante, ou só um cumprimento.
 - compra: quer comprar, ver opções prontas, escolher cor, tema, variação ou quantidade de um produto da loja.
-- orcamento: peça personalizada, com a arte ou a logo dela, sob encomenda, ou em quantidade para empresa ou evento.
-- problema: pedido atrasado, que não chegou, com defeito, quebrado, errado, cobrança indevida ou reclamação.
+- orcamento: orçamento personalizado: clicker ou fidget com a arte ou a logo da pessoa (mesmo que a loja tenha um produto "personalizado"), placa, expositor ou peça de Artist Alley sob medida, cor ou tamanho fora do catálogo, impressão de arquivo dela (STL/3MF), modelagem, pedido de empresa, brinde, revenda ou atacado.
+- problema: pedido atrasado, que não chegou, com defeito, quebrado, errado, cobrança indevida, troca, reembolso ou reclamação.
 - pessoa: pede para falar com uma pessoa, atendente ou humano.
 Use o histórico só para entender o contexto (ex.: "azul" no meio de uma compra é compra).
 Responda só com a palavra da intenção, minúscula e sem acento. Nada mais.`;

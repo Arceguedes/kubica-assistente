@@ -2,6 +2,18 @@ import type { SaidaConversa } from '../ferramentas/ferramenta.js';
 import type { Intencao } from './classificador.js';
 import type { FimLaco } from '../ia/laco-ferramentas.js';
 import type { Mensagem } from '../ia/modelo-linguagem.js';
+import type { Canal } from '../conversas/conversas.repository.js';
+
+/** O que o código sabe da cliente neste turno (vai no prompt do turno). */
+export interface ContextoTurno {
+  canal?: Canal;
+  /** A apresentação e o aviso de dados já vão nesta resposta. */
+  primeiraMensagem?: boolean;
+  /** Nome do perfil do WhatsApp, quando parece nome de pessoa. */
+  nomePerfil?: string;
+  /** UF presumida pelo DDD do WhatsApp (palpite, não certeza). */
+  ufPresumida?: string;
+}
 
 export type NomeAgente = 'vic' | 'hex';
 
@@ -15,6 +27,7 @@ export interface EntradaAgente {
   saida: SaidaConversa;
   /** Intenção da mensagem atual, dada pelo classificador. */
   intencao: Intencao;
+  contexto?: ContextoTurno;
 }
 
 /**

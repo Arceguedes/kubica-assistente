@@ -4,7 +4,11 @@ import { join } from 'node:path';
 import { ArquivoCatalogo } from '../catalogo/adaptadores/arquivo.catalogo.js';
 import { TabelaFrete } from './frete.js';
 import type { PedidosRepository } from './pedidos.repository.js';
-import { ErroPedido, PedidosService } from './pedidos.service.js';
+import {
+  ErroPedido,
+  PedidosService,
+  VALIDADE_RESUMO_MS,
+} from './pedidos.service.js';
 import { resumoDoPedido } from './resumo.js';
 import { validarEmail } from './contato.js';
 
@@ -148,6 +152,49 @@ describe('PedidosService.preparar', () => {
       'Falta o estado (UF) de entrega.',
       'Nenhum item escolhido.',
     ]);
+  });
+});
+
+describe('PedidosService.conferirResumo', () => {
+  async function resumo() {
+    const { service } = montar();
+    const pedido = await service.preparar({
+      ...BASE,
+      itens: [
+        {
+          produtoId: 'chaveiro-pikachu',
+          variacaoId: 'chaveiro-pikachu-amarelo',
+          quantidade: 1,
+        },
+      ],
+    });
+    return { service, pedido: { ...pedido, criadoEm: new Date(0) } };
+  }
+
+  it('dentro de 24 h e com o mesmo preço: ok (9 h depois ainda vale)', async () => {
+    const { service, pedido } = await resumo();
+    expect(await service.conferirResumo(pedido, 9 * 3_600_000)).toBe('ok');
+  });
+
+  it('depois de 24 h: vencido', async () => {
+    const { service, pedido } = await resumo();
+    expect(await service.conferirResumo(pedido, VALIDADE_RESUMO_MS + 1)).toBe(
+      'vencido',
+    );
+  });
+
+  it('preço, variação ou estoque diferente do catálogo: mudou', async () => {
+    const { service, pedido } = await resumo();
+    const item = pedido.itens[0];
+    for (const mudado of [
+      { ...item, precoUnitCentavos: item.precoUnitCentavos - 1 },
+      { ...item, refVariacao: 'nao-existe' },
+      { ...item, quantidade: 999 },
+    ]) {
+      expect(
+        await service.conferirResumo({ ...pedido, itens: [mudado] }, 1000),
+      ).toBe('mudou');
+    }
   });
 });
 
