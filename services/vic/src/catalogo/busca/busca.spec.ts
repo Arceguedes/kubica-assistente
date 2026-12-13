@@ -159,10 +159,10 @@ describe('busca híbrida', () => {
     };
   }
 
-  it('palavra acha menos de 3: completa com significado a partir de 0,6, sem repetir', async () => {
+  it('palavra acha só parte das palavras: completa com significado a partir de 0,6, sem repetir', async () => {
     const { busca } = montar();
 
-    const r = await busca.buscar('anime', 9);
+    const r = await busca.buscar('desenho anime', 9);
 
     expect(r.produtos.map((x) => x.id)).toEqual([
       'Chaveiro Naruto',
@@ -172,7 +172,7 @@ describe('busca híbrida', () => {
     expect(r.produtos[0]).not.toHaveProperty('tags');
   });
 
-  it('palavra acha 3 ou mais: nem chama os embeddings', async () => {
+  it('todas as palavras num produto: nem chama os embeddings', async () => {
     const produtos = [1, 2, 3].map((i) => p(`Chaveiro ${i}`));
     const { busca, embeddings } = montar(produtos);
     const r = await busca.buscar('chaveiro', 9);
@@ -182,13 +182,13 @@ describe('busca híbrida', () => {
 
   it('embedding só é recalculado quando o produto muda', async () => {
     const { busca, embeddings, guarda } = montar();
-    await busca.buscar('anime', 9);
+    await busca.buscar('desenho anime', 9);
     expect(embeddings.documentosPedidos).toHaveLength(4);
     expect(embeddings.documentosPedidos[0]).toBe(
       'Clicker Fidget. Botão que faz clique. ansiedade',
     );
 
-    await busca.buscar('anime', 9);
+    await busca.buscar('desenho anime', 9);
     expect(embeddings.documentosPedidos).toHaveLength(4);
 
     const mudado = [
@@ -199,7 +199,7 @@ describe('busca híbrida', () => {
       catalogo(mudado),
       new BuscaSemantica(embeddings, guarda),
     );
-    await outra.buscar('anime', 9);
+    await outra.buscar('desenho anime', 9);
     expect(embeddings.documentosPedidos).toHaveLength(5);
   });
 
@@ -207,16 +207,18 @@ describe('busca híbrida', () => {
     const { busca, embeddings, avancar } = montar();
     embeddings.falhar = true;
 
-    const r = await busca.buscar('anime', 9);
+    const r = await busca.buscar('desenho anime', 9);
     expect(r).toEqual({
       produtos: [expect.objectContaining({ id: 'Chaveiro Naruto' })],
       camadas: ['palavra'],
     });
 
     embeddings.falhar = false;
-    expect((await busca.buscar('anime', 9)).camadas).toEqual(['palavra']);
+    expect((await busca.buscar('desenho anime', 9)).camadas).toEqual([
+      'palavra',
+    ]);
     avancar(PAUSA_APOS_FALHA_MS);
-    expect((await busca.buscar('anime', 9)).camadas).toEqual([
+    expect((await busca.buscar('desenho anime', 9)).camadas).toEqual([
       'palavra',
       'significado',
     ]);

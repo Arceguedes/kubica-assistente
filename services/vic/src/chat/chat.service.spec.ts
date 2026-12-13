@@ -604,7 +604,7 @@ describe('ChatService', () => {
 
   it('compra: buscar_produtos traz até 3 opções, sem esgotado, com preço formatado', async () => {
     const modelo = new FalsoModelo([
-      chamada('t1', 'buscar_produtos', { busca: 'presente geek' }),
+      chamada('t1', 'buscar_produtos', { busca: 'presente' }),
       (pedido) => {
         const r = pedido.mensagens.at(-1)!.partes[0];
         if (r.tipo !== 'resultado_ferramenta') throw new Error('sem resultado');

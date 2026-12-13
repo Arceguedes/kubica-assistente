@@ -10,6 +10,7 @@ import { configNuvemshop } from '../nuvemshop/cliente-nuvemshop.js';
 import { ArquivoCatalogo } from './adaptadores/arquivo.catalogo.js';
 import { NuvemshopCatalogo } from './adaptadores/nuvemshop.catalogo.js';
 import { BuscaCatalogo } from './busca/busca-catalogo.js';
+import { Sinonimos } from './busca/sinonimos.js';
 import { BuscaSemantica } from './busca/busca-semantica.js';
 import { Catalogo } from './catalogo.js';
 import { Embeddings } from './embeddings/embeddings.js';
@@ -64,7 +65,9 @@ const provedores: Provider[] = [
   {
     provide: BuscaCatalogo,
     inject: [Catalogo, BuscaSemantica],
-    useFactory: (c: Catalogo, s: BuscaSemantica) => new BuscaCatalogo(c, s),
+    // Apelidos de data/sinonimos.json (o código lê; a IA não).
+    useFactory: (c: Catalogo, s: BuscaSemantica) =>
+      new BuscaCatalogo(c, s, Sinonimos.doArquivo()),
   },
 ];
 

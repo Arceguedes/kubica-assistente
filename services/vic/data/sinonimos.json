@@ -1,0 +1,33 @@
+{
+  "_leia_me": "Apelidos que o código usa na busca (a IA não lê este arquivo). As tags da Nuvemshop são a fonte principal: tag nova na loja vale sozinha em até 5 minutos. Use este arquivo só para o que tag não resolve: apelido de variação (ex.: \"morango\" = Cor: Bege) e apelido que precisa vir primeiro e sozinho quando a busca é a frase inteira. \"nome\" é o começo do nome do produto na loja; \"variacoes[].nome\" é o nome da variação como a loja mostra (ex.: \"Cor: Bege\").",
+  "produtos": [
+    {
+      "nome": "Cookie Napolitano 2.0",
+      "apelidos": [
+        "biscoito gatinho",
+        "cookie gatinho",
+        "steven universo",
+        "steven universe"
+      ]
+    },
+    {
+      "nome": "Biscoito Kubica - Engrenagem",
+      "apelidos": ["oreo", "biscoito oreo"],
+      "variacoes": [{ "nome": "Cor: Bege", "apelidos": ["morango"] }]
+    },
+    { "nome": "Pocket Land", "apelidos": ["minecraft"] },
+    {
+      "nome": "Clicker Minerador - Concha Brilhosa",
+      "apelidos": ["minecraft", "shulker"]
+    },
+    {
+      "nome": "Multi Clicker - Bola Tricolor",
+      "apelidos": ["pokebola", "pokemon"]
+    },
+    {
+      "nome": "Clicker Cachorro no tijolinho",
+      "apelidos": ["jake", "brick jake", "hora de aventura", "adventure time"]
+    },
+    { "nome": "Sheikah Slider", "apelidos": ["zelda", "sheikah"] }
+  ]
+}

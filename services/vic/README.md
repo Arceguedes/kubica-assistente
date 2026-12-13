@@ -38,8 +38,14 @@ nunca podem ter dados pessoais.
 
 A busca é a mesma para qualquer adaptador (`src/catalogo/busca`). O adaptador só lista os produtos publicados; o da Nuvemshop pagina e guarda a lista por 5 minutos.
 
-1. **Palavra:** o termo, sem acento nem maiúscula, no nome, nas tags e no nome das categorias.
-2. **Significado:** se a palavra achar menos de 3 produtos, o embedding do termo é comparado com o dos produtos (nome + descrição + tags) no pgvector (`produto_embeddings`). Só entra o que tiver similaridade de cosseno a partir de 0,6. O embedding de um produto só é recalculado quando o texto dele muda (hash).
+1. **Palavra:** sem acento nem maiúscula, no nome, em **todas as tags** da loja, no nome das categorias e nos apelidos de `data/sinonimos.json`. A ordem:
+   1. A frase inteira igual a um apelido, tag ou nome: só esses produtos ("biscoito gatinho" → só o Cookie Napolitano 2.0; "oreo" → só o Biscoito Engrenagem).
+   2. Senão, os produtos que têm **todas** as palavras ("biscoito" → os dois biscoitos).
+   3. Só sem nenhum dos dois, os que têm parte das palavras, completados pelo significado.
+   Apelido de variação ("morango" = Cor: Bege do Biscoito Engrenagem) faz o produto voltar só com essa variação.
+2. **Significado:** só no passo 3 (ou quando a palavra não acha nada), o embedding do termo é comparado com o dos produtos (nome + descrição + tags) no pgvector (`produto_embeddings`). Só entra o que tiver similaridade de cosseno a partir de 0,6. O embedding de um produto só é recalculado quando o texto dele muda (hash).
+
+**Tags x `sinonimos.json`:** as tags da Nuvemshop são a fonte principal; tag nova cadastrada na loja passa a valer sozinha em até 5 minutos (cache do catálogo), na palavra e no embedding, sem mexer no código. O `data/sinonimos.json` (lido pelo código, nunca pela IA) cobre só o que tag não resolve: apelido de variação e apelido de frase inteira que precisa vir sozinho.
 
 Os embeddings vêm do `nomic-embed-text` no Ollama do compose (`OLLAMA_URL`, `EMBEDDINGS_MODELO`). Se o Ollama estiver fora do ar, fica só a palavra, sem erro, e a busca por significado espera 60 s antes de tentar de novo.
 

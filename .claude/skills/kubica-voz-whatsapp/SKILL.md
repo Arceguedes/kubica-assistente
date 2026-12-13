@@ -71,6 +71,7 @@ Custo extra escondido é o motivo de abandono mais citado: frete e total aparece
 - Endereço de quem já comprou: "Mando pro mesmo endereço do último pedido (bairro X)?" com botões.
 - Forma de pagamento, CPF e e-mail: o link resolve.
 - Quantidade: 1, se a pessoa não disser.
+- Produto ou variação por apelido ("biscoito gatinho", "oreo", "o de morango"): a busca do código conhece as tags da loja e os apelidos de `data/sinonimos.json`, e a frase inteira vem primeiro e sozinha. A Vic busca de novo com a palavra, sem perguntar.
 
 **DDD → estado (palpite, não certeza):** 11–19 SP · 21, 22, 24 RJ · 27, 28 ES · 31–35, 37, 38 MG · 41–46 PR · 47–49 SC · 51, 53–55 RS · 61 DF · 62, 64 GO · 63 TO · 65, 66 MT · 67 MS · 68 AC · 69 RO · 71, 73–75, 77 BA · 79 SE · 81, 87 PE · 82 AL · 83 PB · 84 RN · **85 Fortaleza e região metropolitana** · **88 interior do CE** · 86, 89 PI · 91, 93, 94 PA · 92, 97 AM · 95 RR · 96 AP · 98, 99 MA.
 Caso real: uma cliente com DDD 88 morava no Benfica, em Fortaleza. Por isso o DDD escolhe a pergunta, mas não substitui a confirmação. O mapa fica no código do gateway, nunca na memória do modelo.

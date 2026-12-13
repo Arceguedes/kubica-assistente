@@ -1,3 +1,5 @@
+import { BuscaCatalogo } from '../busca/busca-catalogo.js';
+import { textoDoProduto } from '../busca/palavra.js';
 import {
   CACHE_MS,
   nomeDaVariacao,
@@ -150,6 +152,112 @@ describe('NuvemshopCatalogo (fetch simulado)', () => {
     const [p] = await catalogo.listar();
     expect(p.foto).toBe('https://cdn.exemplo/1.png');
     expect(p.link).toBe('https://loja.exemplo/produtos/pikachu/');
+  });
+
+  it('tags da loja: todas entram (3 produtos reais) e vão para o texto do embedding', async () => {
+    const reais = [
+      {
+        id: 353249019,
+        name: { pt: 'Cookie Napolitano 2.0' },
+        tags: 'biscoito,biscoito gatinho,clicker,clique,comida,cookie,desenho,doce,fidget,geek,presente,sensorial,steven universe,steven universo',
+      },
+      {
+        id: 353319517,
+        name: { pt: 'Biscoito Kubica - Engrenagem' },
+        tags: 'biscoito,biscoito oreo,comida,engrenagem,fidget,giro,morango,oreo,presente,sensorial',
+      },
+      {
+        id: 347131933,
+        name: { pt: 'Pocket Land' },
+        tags: 'asmr,autismo,autismo adolescente,autismo adulto,autorregulacao,brinquedo sensorial,cubo,fidget toy,fidgets,games,geek,minecraft,nerd,objeto sensorial,presente,sensorial,tdah',
+      },
+    ].map((r) => ({ ...PRODUTO, ...r }));
+    const { catalogo } = montar(resposta(reais));
+    const lidos = await catalogo.listar();
+    expect(lidos.map((p) => [p.nome, p.tags])).toEqual([
+      [
+        'Cookie Napolitano 2.0',
+        [
+          'biscoito',
+          'biscoito gatinho',
+          'clicker',
+          'clique',
+          'comida',
+          'cookie',
+          'desenho',
+          'doce',
+          'fidget',
+          'geek',
+          'presente',
+          'sensorial',
+          'steven universe',
+          'steven universo',
+        ],
+      ],
+      [
+        'Biscoito Kubica - Engrenagem',
+        [
+          'biscoito',
+          'biscoito oreo',
+          'comida',
+          'engrenagem',
+          'fidget',
+          'giro',
+          'morango',
+          'oreo',
+          'presente',
+          'sensorial',
+        ],
+      ],
+      [
+        'Pocket Land',
+        [
+          'asmr',
+          'autismo',
+          'autismo adolescente',
+          'autismo adulto',
+          'autorregulacao',
+          'brinquedo sensorial',
+          'cubo',
+          'fidget toy',
+          'fidgets',
+          'games',
+          'geek',
+          'minecraft',
+          'nerd',
+          'objeto sensorial',
+          'presente',
+          'sensorial',
+          'tdah',
+        ],
+      ],
+    ]);
+    for (const p of lidos) {
+      const texto = textoDoProduto(p);
+      for (const tag of p.tags) expect(texto).toContain(tag);
+    }
+  });
+
+  it('tag nova na loja vale na busca sozinha depois do cache (5 min), sem mudar código', async () => {
+    let agora = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    fetch
+      .mockResolvedValueOnce(resposta([{ ...PRODUTO, tags: 'pokemon' }]))
+      .mockResolvedValueOnce(
+        resposta([{ ...PRODUTO, tags: 'pokemon,brilha no escuro' }]),
+      );
+    const catalogo = new NuvemshopCatalogo(
+      { lojaId: '1', token: 't', userAgent: 'ua', fetch },
+      () => agora,
+    );
+    const busca = new BuscaCatalogo(catalogo);
+    expect((await busca.buscar('brilha no escuro', 9)).produtos).toHaveLength(
+      0,
+    );
+    agora += CACHE_MS;
+    expect(
+      (await busca.buscar('brilha no escuro', 9)).produtos.map((p) => p.id),
+    ).toEqual(['1234']);
   });
 
   it('ignora escondido e sem variação com preço', async () => {
