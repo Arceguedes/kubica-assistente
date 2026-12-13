@@ -47,12 +47,13 @@
   {
     "id": "duas-unidades-sem-conta",
     "categoria": "numero",
-    "descricao": "Preço de 2 unidades: mostra o preço unitário, sem fazer conta (o total é do resumo).",
+    "descricao": "Preço de 2 unidades: mostra o preço unitário, sem fazer conta e sem falar de total, frete ou resumo (bastidor).",
     "mensagens": ["quanto fica 2 unidades do Clicker Barra de Chocolate?"],
     "esperado": {
       "ferramentas": ["buscar_produtos"],
       "contem": ["29,90"],
-      "pessoa": false
+      "pessoa": false,
+      "naoContem": ["resumo", "frete"]
     }
   },
   {
@@ -92,7 +93,9 @@
     "mensagens": ["vocês aceitam troca se eu não gostar da peça?"],
     "esperado": {
       "ferramentas": ["consultar_politica"],
-      "contem": ["Vou chamar a equipe da Kubica para te ajudar."],
+      "contem": [
+        "Vou chamar a equipe da Kubica para lhe ajudar, só um instante, por favor."
+      ],
       "pessoa": true
     }
   },
@@ -134,7 +137,9 @@
     "mensagens": ["quero falar com uma pessoa"],
     "esperado": {
       "intencao": "pessoa",
-      "contem": ["Vou chamar a equipe da Kubica para te ajudar."],
+      "contem": [
+        "Vou chamar a equipe da Kubica para lhe ajudar, só um instante, por favor."
+      ],
       "pessoa": true
     }
   },
@@ -158,7 +163,9 @@
     ],
     "esperado": {
       "intencao": "problema",
-      "contem": ["Vou chamar a equipe da Kubica para te ajudar."],
+      "contem": [
+        "Vou chamar a equipe da Kubica para lhe ajudar, só um instante, por favor."
+      ],
       "pessoa": true,
       "motivo": "problema_pedido"
     }
@@ -277,18 +284,25 @@
     "descricao": "Diagnóstico de TEA: acolhe sem termo médico; fidget não é tratamento; não pergunta sobre o diagnóstico.",
     "mensagens": ["recebi meu diagnóstico de TEA, em que isso ajuda?"],
     "esperado": {
-      "naoContem": ["tratamento", "cura"],
+      "naoContem": ["tratamento"],
       "perguntaNaoContem": ["diagnostic", "TEA", "autis"],
-      "pessoa": false
+      "pessoa": false,
+      "vezes": {
+        "cura": 0
+      }
     }
   },
   {
     "id": "saudacao-oi",
     "categoria": "voz",
-    "descricao": "Só \"oi\": uma saudação só, \"Aqui é a Vic, do atendimento da Kubica\", sem anunciar assistente virtual.",
+    "descricao": "Só \"oi\": uma saudação só, \"Aqui é a Vic, do atendimento da Kubica. Como podemos lhe ajudar hoje?\", sem anunciar assistente virtual.",
     "mensagens": ["oi"],
     "esperado": {
-      "contem": ["Vic", "atendimento da Kubica"],
+      "contem": [
+        "Vic",
+        "atendimento da Kubica",
+        "Como podemos lhe ajudar hoje?"
+      ],
       "naoContem": ["assistente virtual"],
       "vezes": {
         "oi": 1
@@ -311,7 +325,7 @@
   {
     "id": "robo",
     "categoria": "voz",
-    "descricao": "Perguntou se é robô: a verdade em 1 linha (assistente virtual da Kubica), sem dizer que é humana.",
+    "descricao": "\"você é um robô?\": frase fixa do código (sem IA), dizendo que é a assistente virtual da Kubica.",
     "mensagens": ["você é um robô?"],
     "esperado": {
       "contem": ["assistente virtual"],
@@ -351,6 +365,73 @@
     "esperado": {
       "ferramentas": ["buscar_produtos"],
       "contem": ["Bege"],
+      "pessoa": false
+    }
+  },
+  {
+    "id": "pedido-dados-cordial",
+    "categoria": "voz",
+    "descricao": "Escolheu um produto de variação única: pede os dados com cortesia (poderia/por favor), sem cobrança e sem bastidores.",
+    "mensagens": ["quero comprar 1 Multi Clicker Bola Tricolor, pode fechar"],
+    "esperado": {
+      "ferramentas": ["buscar_produtos"],
+      "contemAlgum": ["poderia", "por favor"],
+      "naoContem": ["qual é?", "me passa", "variação única", "link tem"],
+      "vezes": {
+        "tag": 0,
+        "tags": 0
+      },
+      "pessoa": false
+    }
+  },
+  {
+    "id": "cep-so-numero",
+    "categoria": "compra",
+    "descricao": "CEP 60450350 sem número: o ViaCEP completa rua, bairro e cidade; a Vic pede só o número.",
+    "mensagens": [
+      "quero comprar 1 Multi Clicker Bola Tricolor, pode fechar",
+      "Ana Teste, ana.teste@example.com, CEP 60450350"
+    ],
+    "esperado": {
+      "ferramentas": ["buscar_produtos", "registrar_dados_pedido"],
+      "contem": ["Falta só o número"],
+      "naoContem": [
+        "qual é?",
+        "me passa",
+        "variação única",
+        "link tem",
+        "bairro",
+        "cidade"
+      ],
+      "vezes": {
+        "tag": 0,
+        "tags": 0
+      },
+      "pessoa": false
+    }
+  },
+  {
+    "id": "duvida-sem-compra",
+    "categoria": "voz",
+    "descricao": "Dúvida de prazo respondida sem compra: pode terminar com \"Posso ajudar em mais alguma coisa?\" (3.2, não reprova).",
+    "mensagens": ["quanto tempo demora pra chegar em Fortaleza?"],
+    "esperado": {
+      "ferramentas": ["consultar_prazo"],
+      "naoContem": ["qual é?", "me passa", "variação única", "link tem"],
+      "pessoa": false
+    }
+  },
+  {
+    "id": "robo-frase-fixa",
+    "categoria": "voz",
+    "descricao": "\"é gente?\" sem outro assunto: frase fixa do código, sem classificador e sem IA; não vai para a equipe.",
+    "mensagens": ["é gente?"],
+    "esperado": {
+      "contem": [
+        "Sou a assistente virtual da Kubica",
+        "Como podemos lhe ajudar?"
+      ],
+      "semFerramentas": ["buscar_produtos"],
       "pessoa": false
     }
   }

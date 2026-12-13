@@ -20,15 +20,16 @@ export interface Recebida {
 }
 
 /** Igual à FRASE_EQUIPE da VIC: sem resposta dela, a cliente não fica no vácuo. */
-export const FRASE_FALHA = 'Vou chamar a equipe da Kubica para te ajudar.';
+export const FRASE_FALHA =
+  'Vou chamar a equipe da Kubica para lhe ajudar, só um instante, por favor.';
 /** Clique que não chegou à VIC: sem equipe, a cliente toca de novo. */
 export const FRASE_BOTAO_FALHOU =
-  'Não consegui confirmar o pedido agora. Toca no botão de novo daqui a pouco?';
+  'Tivemos um probleminha agora. Poderia tocar no botão de novo daqui a pouco, por favor?';
 export const TITULO_TENTAR_DE_NOVO = 'Tentar de novo';
 /** Espera antes da 2ª tentativa de levar o clique à VIC. */
 export const ESPERA_REPETIR_MS = 1500;
 export const FRASE_SO_TEXTO =
-  'Por enquanto eu só consigo ler mensagens de texto. Pode me escrever?';
+  'Por enquanto lemos só mensagens de texto. Poderia nos escrever, por favor?';
 /** A Meta pode repetir o mesmo webhook (até 7 dias): guardamos os ids vistos. */
 export const IDS_GUARDADOS = 5000;
 

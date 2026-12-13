@@ -10,7 +10,7 @@ const PRODUTO = {
 };
 
 describe('mostrar_foto', () => {
-  it('põe a 1ª foto com nome e link na saída; o modelo não recebe a URL', async () => {
+  it('põe a 1ª foto na saída com a legenda da Julia, sem link; o modelo não escreve nada', async () => {
     const ferramenta = criarMostrarFoto({
       obter: vi.fn().mockResolvedValue(PRODUTO),
     });
@@ -22,14 +22,16 @@ describe('mostrar_foto', () => {
     expect(saida.imagens).toEqual([
       {
         url: PRODUTO.foto,
-        legenda: 'Clicker Biscoito\nhttps://loja.exemplo/produtos/biscoito/',
+        legenda:
+          'Aqui está a foto do Clicker Biscoito. Gostaria de levar uma unidade?',
       },
     ]);
     expect(r).not.toContain(PRODUTO.foto);
     expect(JSON.parse(r)).toMatchObject({ ok: true });
+    expect(JSON.parse(r).instrucao).toContain('Não escreva nada');
   });
 
-  it('produto sem foto: não manda imagem e passa o link da página', async () => {
+  it('produto sem foto: não manda imagem e não passa link', async () => {
     const ferramenta = criarMostrarFoto({
       obter: vi.fn().mockResolvedValue({ ...PRODUTO, foto: undefined }),
     });
@@ -42,7 +44,7 @@ describe('mostrar_foto', () => {
     ) as { ok: boolean; instrucao: string };
     expect(saida.imagens).toEqual([]);
     expect(r.ok).toBe(false);
-    expect(r.instrucao).toContain(PRODUTO.link);
+    expect(r.instrucao).not.toContain(PRODUTO.link);
   });
 
   it('produto que não existe: erro para o modelo buscar de novo', async () => {

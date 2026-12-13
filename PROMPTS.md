@@ -290,7 +290,7 @@ Aumentei o limite da API. Duas correções curtas no feat/vic-voz, cada uma com 
 
 ---
 
-## Prompt 10 - Ajustes do teste na /demo
+## Prompt 11 - Ajustes do teste na /demo
 
 **Data:** 2026-12-13
 
@@ -312,3 +312,46 @@ Rode lint, typecheck, testes e o eval com a IA real 1 vez. Me mostre o placar e 
 - **4, dados do pedido:** ferramenta `registrar_dados_pedido`, tabela `dados_pedido` (migração 007, some com a conversa) e `pedidos.entrega`/`retirada`. `preparar_pedido` recebe só os itens; retirada = sem frete. Resumo com "Entrega: …" ou "Retirada na loja". Rascunho: `shipping.shipping_address` com address, number, floor, locality, city, province (nome do estado) e zipcode. A documentação 2025-03 lista esses campos sem exemplo: o formato de objeto e o nome do estado em `province` ainda precisam ser confirmados num rascunho real.
 - **5, eval:** 29 casos (robo em voz; categoria nova `busca` com biscoito gatinho, oreo e morango); compras mandam os dados numa mensagem.
 - Verificação: VIC 283 unitários + 16 e2e; gateway 21 + 21; `test:exemplo` 4; lint e typecheck limpos.
+
+---
+
+## Prompt 12 - Tom cordial
+
+**Data:** 2026-12-13
+
+**Resultado:** deu certo. Último eval completo com a IA real: **31/32**, número inventado 0. O caso que falhou (`robo`: o classificador mandou "você é um robô?" para a equipe) foi resolvido depois com uma frase fixa no código. Esse ajuste foi testado só nos testes de unidade, sem a IA real, porque o crédito está baixo.
+
+```text
+Ajuste de tom da Vic no feat/vic-voz ("Prompt 12 - Tom cordial"). NÃO faça commit ainda.
+1. Trocas exatas pedidas pela Julia: 1ª mensagem "Oi! Aqui é a Vic, do atendimento da Kubica. Como podemos lhe ajudar hoje?"; produto de variação única: não citar a variação, a menos que a cliente pergunte; dúvida se é o produto certo: "Consegue nos confirmar se é este produto mesmo que você procura? Podemos enviar uma foto para confirmar."; foto: remova o balão "Mandei a foto do X aqui embaixo. Quer levar 1 unidade?", a legenda da própria imagem passa a ser "Aqui está a foto do {produto}. Gostaria de levar uma unidade?"; dados: "Pra finalizar, poderia me informar seu nome completo e e-mail? E o endereço com CEP, se não for para retirada."; falta de dado: "Falta só {dado}, poderia me informar?"
+2. Cortesia obrigatória, em todas as falas (prompt e frases fixas do código): "poderia", "por favor", "consegue nos confirmar", "gostaria de"; falar como equipe; a pergunta do fim é convite, nunca cobrança; confirmação curta e gentil no lugar de "Fechado:"; nunca mostrar bastidores. Revise todas as frases fixas.
+3. Lista de frases revisada: proibidas, liberadas com condição, 280 caracteres. Aplique no SYSTEM_PROMPT e na skill (seção 3 em 3.1, 3.2 e 3.3).
+4. CEP: consulte o ViaCEP (timeout de 3 s, numa porta própria) e preencha rua, bairro, cidade e UF; a Vic só pede o que faltar. Se o ViaCEP falhar, pede o que falta como hoje.
+5. Eval: o detector usa só a lista 3.1; casos novos (bastidores proibidos, pedido de dados cordial, "Como podemos lhe ajudar hoje?", CEP 60450350 sem número, dúvida sem compra).
+6. Rode lint, typecheck, testes e o eval com a IA real 1 vez. Me mostre o placar e 3 conversas de exemplo. Espere eu aprovar antes do commit.
+```
+
+```text
+Prompt 12b - ajustes finais antes do commit. Não abra o arquivo de variáveis.
+1. Trava do arquivo de variáveis: o hook falha com "Cannot find module" em services/vic ou gateway; use caminho absoluto pelo $CLAUDE_PROJECT_DIR e teste bloqueando um "cat" de teste (sem mostrar conteúdo).
+2. Busca sem resultado: nunca sugerir produto de orçamento; até 3 itens mais próximos pela camada semântica (acima do limiar); se nenhum passar, pergunte de forma cordial o tema ou tipo de peça.
+3. Variação em linguagem natural: "Uma unidade do Biscoito Kubica - Engrenagem na cor Preto".
+4. duas-unidades-sem-conta (281 caracteres): tire a frase sobre total e frete no resumo.
+5. Rode lint, typecheck, testes e o eval com a IA real. 6. Se der 32/32 e o Goku não oferecer personalizado: seção do Prompt 12, renomeie o "Prompt 10" duplicado para "Prompt 11", commit, merge na main e push. Se algo falhar, pare.
+```
+
+```text
+Pode aplicar, mas SEM usar a IA real: não rode o eval nem nada que chame a API da Anthropic (temos pouco crédito).
+1. Antes do classificador, uma checagem fixa: mensagem que pergunta se a Vic é robô, bot, IA, inteligência artificial, assistente virtual ou "pessoa de verdade" recebe "Sou a assistente virtual da Kubica ❤️ Posso te ajudar com produtos, pedidos e entregas. Como podemos lhe ajudar?", sem IA. Com outro assunto junto, segue o fluxo normal.
+2. Pedido de pessoa explícito continua indo para a equipe. 3. Testes de unidade para os dois lados; caso novo no eval, sem rodar.
+4. Rode lint, typecheck e testes. Se passar: seção do Prompt 12, renomeie o "Prompt 10" duplicado para "Prompt 11", commit, merge do feat/vic-voz na main e push.
+```
+
+- **Frases:** as da Julia estão em `src/frases.ts` (`PERGUNTA_INICIAL`, `PEDIDO_DE_DADOS`, `fraseFaltaDado`, `FRASE_CONFIRMAR_PRODUTO`, `legendaDaFoto`). Todas as frases fixas foram revisadas na VIC e no gateway; ex.: "Vou chamar a equipe da Kubica para lhe ajudar, só um instante, por favor." Com foto, o texto da IA não vai: só a imagem com a legenda, e o histórico guarda a legenda (sem isso a IA repetia a foto a cada turno). Produto de variação única chega à IA sem lista de variações; variação em linguagem natural ("cor Preto").
+- **Prompt e skill:** seções Cortesia e Frases (3.1 proibidas, 3.2 liberadas com condição, 3.3 cortesia obrigatória); preço por unidade, sem falar de total, frete ou resumo antes da escolha.
+- **CEP:** porta `src/cep` (`CEP_PROVEDOR=viacep|falso`), ViaCEP com timeout de 3 s; o que a cliente escreveu vale mais; se falhar, pede o que falta. `erro` aceita `true` e `"true"` (a página não diz o tipo).
+- **Busca sem resultado:** alternativas pela camada semântica (acima de 0,6), em estoque, nunca personalizadas; nada acima do limiar, a Vic pergunta o tema. Para "boneco do Goku" o máximo foi 0,59: a Vic pergunta o tema, sem lista.
+- **Robô:** `soPerguntaSeERobo` responde `FRASE_ROBO` antes do classificador, sem IA; com outro assunto, fluxo normal; pedido de pessoa continua indo para a equipe.
+- **Trava do arquivo de variáveis:** o hook usava caminho relativo e falhava aberto ("Cannot find module", saída 1) em `services/vic` e `gateway`. Agora chama `node "${CLAUDE_PROJECT_DIR}/.claude/hooks/bloquear-env.mjs"`; testado nos dois diretórios, bloqueia com saída 2.
+- **Eval:** 33 casos. Placar com a IA real: 25/32 na 1ª rodada (3 falhas eram casos meus desatualizados), 31/32 na 2ª (281 caracteres), 31/32 na 3ª (`robo`, resolvido depois sem rodar a IA). O caso `robo-frase-fixa` ainda não rodou com a IA real.
+- Verificação: VIC 341 unitários + 16 e2e; gateway 21 + 21; `test:exemplo` 4; hook 7; lint e typecheck limpos.

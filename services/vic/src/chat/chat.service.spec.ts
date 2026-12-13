@@ -1,3 +1,6 @@
+import type { Agente, EntradaAgente } from '../roteador/agente.js';
+import type { Imagem } from '../ferramentas/ferramenta.js';
+import { FRASE_ROBO, legendaDaFoto } from '../frases.js';
 import { ChatService, motivoPlanoB } from './chat.service.js';
 import type { ChatRepository } from './chat.repository.js';
 import type {
@@ -40,6 +43,7 @@ function montar(
   intencao: Intencao = 'duvida',
   pedidos?: Pick<PedidosService, 'preparar' | 'registrarDados'>,
   variaveis: Record<string, string> = {},
+  agenteProprio?: Agente,
 ) {
   const repo = {
     ultimas: vi.fn().mockResolvedValue(historico),
@@ -73,13 +77,14 @@ function montar(
     pessoa as unknown as PessoaService,
     classificador as unknown as Classificador,
     [
-      new VicAgente(
-        modelo,
-        new BuscaCatalogo(new ArquivoCatalogo()),
-        eventos,
-        pedidos ?? { preparar: vi.fn(), registrarDados: vi.fn() },
-        new ArquivoCatalogo(),
-      ),
+      agenteProprio ??
+        new VicAgente(
+          modelo,
+          new BuscaCatalogo(new ArquivoCatalogo()),
+          eventos,
+          pedidos ?? { preparar: vi.fn(), registrarDados: vi.fn() },
+          new ArquivoCatalogo(),
+        ),
     ],
     reconhecimento as unknown as Reconhecimento,
     { get: (k: string) => variaveis[k] } as unknown as ConfigService,
@@ -281,7 +286,7 @@ describe('ChatService', () => {
       const texto = await consumir(service.responder(CONVERSA, 'oooi!'));
 
       expect(texto).toBe(
-        'Oi! Aqui é a Vic, do atendimento da Kubica. O que você tá procurando?',
+        'Oi! Aqui é a Vic, do atendimento da Kubica. Como podemos lhe ajudar hoje?',
       );
       expect(texto).toBe(`${APRESENTACAO} ${PERGUNTA_INICIAL}`);
       expect(texto).not.toContain('assistente virtual');
@@ -423,6 +428,63 @@ describe('ChatService', () => {
     expect(eventos.registrar.mock.calls[2][0].duracaoMs).toBeGreaterThanOrEqual(
       0,
     );
+  });
+
+  describe('robô, IA ou pessoa?', () => {
+    it.each(['robo', 'robô?', 'é um bot?', 'é IA?', 'é gente?'])(
+      '"%s": frase fixa, sem classificador e sem IA',
+      async (m) => {
+        const { service, modelo, classificador, pessoa, repo } = montar([]);
+        const texto = await consumir(service.responder(CONVERSA, m));
+        expect(texto).toBe(FRASE_ROBO);
+        expect(texto).toBe(
+          'Sou a assistente virtual da Kubica ❤️ Posso te ajudar com produtos, pedidos e entregas. Como podemos lhe ajudar?',
+        );
+        expect(classificador.classificar).not.toHaveBeenCalled();
+        expect(modelo.pedidos).toHaveLength(0);
+        expect(pessoa.passar).not.toHaveBeenCalled();
+        expect(repo.gravarTroca).toHaveBeenCalledWith(
+          CONVERSA,
+          m,
+          texto,
+          'vic',
+        );
+      },
+    );
+
+    it('na 1ª mensagem, a apresentação vem antes', async () => {
+      const { service } = montar([], undefined, { avisoLgpdEm: null });
+      const texto = await consumir(
+        service.responder(CONVERSA, 'você é um robô?'),
+      );
+      expect(texto).toBe(`${APRESENTACAO}\n\n${FRASE_ROBO}`);
+    });
+
+    it('com outro assunto junto, segue o fluxo normal (classificador e IA)', async () => {
+      const { service, modelo, classificador } = montar(
+        [],
+        new FalsoModelo([textoSimples('Temos sim!')]),
+        {},
+        'compra',
+      );
+      const texto = await consumir(
+        service.responder(CONVERSA, 'você é robô? tem chaveiro?'),
+      );
+      expect(texto).toBe('Temos sim!');
+      expect(classificador.classificar).toHaveBeenCalled();
+      expect(modelo.pedidos).toHaveLength(1);
+    });
+
+    it('pedido de pessoa explícito continua indo para a equipe', async () => {
+      for (const m of ['quero falar com uma pessoa', 'atendente humano']) {
+        const { service, pessoa } = montar([], undefined, {}, 'pessoa');
+        const texto = await consumir(service.responder(CONVERSA, m));
+        expect(texto).toBe(FRASE_EQUIPE);
+        expect(pessoa.passar).toHaveBeenCalledWith(CONVERSA, 'pessoa', 'vic', {
+          intencao: 'pessoa',
+        });
+      }
+    });
   });
 
   describe('roteador', () => {
@@ -600,6 +662,51 @@ describe('ChatService', () => {
         }),
       );
     });
+  });
+
+  it('foto: só a imagem com a legenda vai; o balão da IA ("Mandei a foto...") não', async () => {
+    const agente = {
+      nome: 'vic',
+      async *responder(entrada: EntradaAgente) {
+        entrada.saida.imagens.push({
+          url: 'https://cdn.exemplo/c.png',
+          legenda: legendaDaFoto('Cookie Napolitano 2.0'),
+        });
+        yield 'Mandei a foto do Cookie aqui embaixo. Quer levar 1 unidade?';
+        return 'ok' as const;
+      },
+    } as unknown as Agente;
+    const imagens: Imagem[] = [];
+    const { service, pessoa, repo } = montar(
+      [],
+      undefined,
+      {},
+      'compra',
+      undefined,
+      {},
+      agente,
+    );
+
+    const texto = await consumir(
+      service.responder(CONVERSA, 'tem foto?', { imagens }),
+    );
+
+    expect(texto).toBe('');
+    // O histórico guarda a legenda, para a IA não mandar a foto de novo.
+    expect(repo.gravarTroca).toHaveBeenCalledWith(
+      CONVERSA,
+      'tem foto?',
+      'Aqui está a foto do Cookie Napolitano 2.0. Gostaria de levar uma unidade?',
+      'vic',
+    );
+    expect(imagens).toEqual([
+      {
+        url: 'https://cdn.exemplo/c.png',
+        legenda:
+          'Aqui está a foto do Cookie Napolitano 2.0. Gostaria de levar uma unidade?',
+      },
+    ]);
+    expect(pessoa.passar).not.toHaveBeenCalled();
   });
 
   it('compra: buscar_produtos traz até 3 opções, sem esgotado, com preço formatado', async () => {

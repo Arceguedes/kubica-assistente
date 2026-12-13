@@ -1,10 +1,8 @@
 import type { Catalogo } from '../catalogo/catalogo.js';
+import { legendaDaFoto } from '../frases.js';
 import { ErroFerramenta, type FerramentaExecutavel } from './ferramenta.js';
 
-/** Legenda da foto: nome do produto e o link da página (montada pelo código). */
-export function legendaDaFoto(nome: string, link?: string): string {
-  return link ? `${nome}\n${link}` : nome;
-}
+export { legendaDaFoto };
 
 /**
  * Manda a 1ª foto do produto para a cliente (no WhatsApp, mensagem de imagem
@@ -18,7 +16,7 @@ export function criarMostrarFoto(
     definicao: {
       nome: 'mostrar_foto',
       descricao:
-        'Manda para a cliente a foto do produto, com o nome e o link da página. Use quando ela pedir ' +
+        'Manda para a cliente a foto do produto, com a legenda pronta. Use quando ela pedir ' +
         'foto ou quiser ver o produto. Use o id que veio do buscar_produtos.',
       parametros: {
         type: 'object',
@@ -52,20 +50,19 @@ export function criarMostrarFoto(
       if (!produto.foto) {
         return JSON.stringify({
           ok: false,
-          instrucao: produto.link
-            ? `Esse produto não tem foto cadastrada. Diga isso em 1 frase e mande o link da página: ${produto.link}`
-            : 'Esse produto não tem foto cadastrada. Diga isso em 1 frase.',
+          instrucao:
+            'Esse produto está sem foto no momento. Diga isso em 1 frase gentil, sem link, e siga com a compra.',
         });
       }
       contexto?.saida?.imagens.push({
         url: produto.foto,
-        legenda: legendaDaFoto(produto.nome, produto.link),
+        legenda: legendaDaFoto(produto.nome),
       });
       return JSON.stringify({
         ok: true,
         instrucao:
-          'O sistema manda a foto, com o nome e o link da página, logo depois da sua mensagem. ' +
-          'Escreva só uma frase curta, sem link, e termine com o próximo passo da compra.',
+          'O sistema manda a foto com a legenda "Aqui está a foto do produto. Gostaria de levar uma unidade?". ' +
+          'Não escreva nada: o seu texto não vai para a cliente quando há foto.',
       });
     },
   };

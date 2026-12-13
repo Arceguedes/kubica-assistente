@@ -6,7 +6,7 @@ import { mascararTelefones } from '../lgpd/mascarar.js';
 
 /** Pergunta fixa do número do pedido (o código reconhece a resposta por ela). */
 export const PERGUNTA_NUMERO_PEDIDO =
-  'Qual é o número do seu pedido? Se não tiver à mão, é só me dizer.';
+  'Poderia me informar o número do seu pedido, por favor? Se não tiver à mão, tudo bem.';
 export const RECONHECIMENTO_PADRAO =
   'Sinto muito pelo problema com o seu pedido.';
 export const AGRADECIMENTO = 'Obrigada!';

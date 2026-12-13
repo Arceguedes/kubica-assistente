@@ -6,7 +6,7 @@ import {
   type ProdutoCatalogo,
 } from '../catalogo.js';
 import type { BuscaSemantica } from './busca-semantica.js';
-import { buscarPorFases } from './palavra.js';
+import { buscarPorFases, normalizar } from './palavra.js';
 import type { Sinonimos } from './sinonimos.js';
 
 export interface ResultadoBusca {
@@ -53,16 +53,37 @@ export class BuscaCatalogo {
     return { produtos: achados.slice(0, limite).map(paraProduto), camadas };
   }
 
-  /** Produtos em estoque, os de maior estoque primeiro (sem limite conta como maior). */
-  async alternativas(limite: number): Promise<Produto[]> {
+  /**
+   * Alternativas de uma busca sem resultado: até `limite` produtos mais
+   * próximos pela camada de significado (só acima do limiar), em estoque e
+   * nunca personalizados (isso é orçamento). Nenhum passou do limiar, ou sem
+   * camada de significado: lista vazia (a Vic pergunta o tema).
+   */
+  async alternativas(texto: string, limite: number): Promise<Produto[]> {
+    if (!this.semantica) return [];
     const todos = await this.catalogo.listar();
-    return todos
-      .map((p) => ({ p, estoque: estoqueTotal(p) }))
-      .filter((x) => x.estoque > 0)
-      .sort((a, b) => b.estoque - a.estoque)
+    const porId = new Map(todos.map((p) => [p.id, p]));
+    const proximos = await this.semantica.buscar(
+      this.catalogo.fonte,
+      todos,
+      texto,
+      todos.length,
+    );
+    return proximos
+      .map((s) => porId.get(s.produtoId))
+      .filter((p): p is ProdutoCatalogo => p !== undefined)
+      .filter((p) => estoqueTotal(p) > 0 && !personalizado(p))
       .slice(0, limite)
-      .map((x) => paraProduto(x.p));
+      .map(paraProduto);
   }
+}
+
+/** Produto personalizado (com a arte da pessoa, sob medida): é orçamento. */
+export function personalizado(
+  p: Pick<ProdutoCatalogo, 'nome' | 'tags' | 'categorias'>,
+): boolean {
+  const texto = normalizar([p.nome, ...p.tags, ...p.categorias].join(' '));
+  return /personaliz|sob medida|sua arte|seu logo/.test(texto);
 }
 
 function estoqueTotal(p: Produto): number {

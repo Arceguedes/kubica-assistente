@@ -108,7 +108,7 @@ export function versaoDoCodigo(mensagens: Mensagem[]): string | undefined {
           ? `*${o.nome}*: ${vs[0].preco}`
           : `*${o.nome}*: ${vs.map((v) => `${v.nome} ${v.preco}`).join('; ')}`;
       });
-      return [...linhas, 'Qual você prefere?'].join('\n');
+      return [...linhas, 'Gostaria de levar alguma destas opções?'].join('\n');
     }
   }
   return undefined;

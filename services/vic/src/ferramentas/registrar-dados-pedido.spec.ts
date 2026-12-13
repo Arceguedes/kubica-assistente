@@ -56,11 +56,11 @@ describe('registrar_dados_pedido', () => {
         { nome: 'Ana Souza', email: 'ana@', cep: '60160230' },
         { conversaId: 'c1' },
       ),
-    ) as { ok: boolean; invalidos: string[]; faltando: string[] };
+    ) as { ok: boolean; frase: string };
     expect(r).toMatchObject({
       ok: false,
-      invalidos: ['e-mail'],
-      faltando: ['rua', 'número', 'bairro', 'cidade', 'estado'],
+      frase:
+        'Falta só o e-mail completo, a rua, o número, o bairro, a cidade e o estado, poderia me informar?',
     });
   });
 

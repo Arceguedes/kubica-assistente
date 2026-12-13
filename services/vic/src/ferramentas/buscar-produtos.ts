@@ -5,6 +5,7 @@ import {
   type Variacao,
 } from '../catalogo/catalogo.js';
 import { formatarReais } from '../catalogo/dinheiro.js';
+import { variacaoNatural } from '../catalogo/variacao.js';
 import type { EventosService } from '../eventos/eventos.service.js';
 import { ErroFerramenta, type FerramentaExecutavel } from './ferramenta.js';
 
@@ -24,7 +25,8 @@ export function criarBuscarProdutos(
       nome: 'buscar_produtos',
       descricao:
         'Busca produtos prontos no catálogo da Kubica. Devolve até 3 opções com as variações ' +
-        'disponíveis, o preço de cada uma, a foto e o link da página do produto. Use depois de entender o que a cliente quer ' +
+        'disponíveis e o preço de cada uma (produto de uma variação só vem com variacao_id e preco, sem lista). ' +
+        'Use depois de entender o que a cliente quer ' +
         '(para quem é ou para que vai usar; tema ou cor). Mostre só o que a ferramenta devolver, ' +
         'com o preço exatamente como veio. Sem resultado, ela devolve até 3 alternativas em estoque.',
       parametros: {
@@ -60,10 +62,11 @@ export function criarBuscarProdutos(
         return JSON.stringify({ produtos });
       }
 
-      // Busca vazia nunca encerra a venda: oferece o que tem em estoque,
-      // só nome e preço (a lista cabe em 1 mensagem de até 280 caracteres).
+      // Busca vazia: até 3 itens próximos pelo significado (acima do limiar,
+      // em estoque, nunca personalizado), só nome e preço (cabe em 280).
+      // Nenhum próximo: nada de lista, a Vic pergunta o tema.
       const alternativas = paraAlternativas(
-        await busca.alternativas(MAX_OPCOES * 3),
+        await busca.alternativas(termo, MAX_OPCOES),
       );
       await registrar(contexto?.conversaId, alternativas, true);
       return JSON.stringify({
@@ -71,10 +74,12 @@ export function criarBuscarProdutos(
         aviso: `nenhum produto para "${termo}"`,
         alternativas,
         instrucao: alternativas.length
-          ? 'Diga em 1 frase curta que não há produto para esse termo e ofereça estas alternativas em estoque, ' +
-            '1 linha cada, só com nome e preço exatamente como vieram, e termine com 1 pergunta. ' +
-            'Tudo em até 280 caracteres. Não pergunte outro tema antes de oferecer.'
-          : 'Não há produto em estoque agora. Diga isso em 1 frase e ofereça chamar a equipe. Não invente produto.',
+          ? 'Comece com 1 frase de até 40 caracteres (ex.: "Esse não temos, mas temos:"), ofereça estas alternativas ' +
+            'em estoque, 1 linha cada, só com nome e preço exatamente como vieram, e termine com um convite curto ' +
+            '("Gostaria de alguma delas?"). Tudo em até 280 caracteres. Não pergunte outro tema antes de oferecer.'
+          : 'Nada parecido no catálogo. Não liste produto nenhum e não invente. Diga em 1 frase curta que esse a gente não tem ' +
+            'e pergunte, de forma cordial, qual tema ou tipo de peça a pessoa curte (ex.: "Esse a gente não tem. ' +
+            'Poderia nos contar qual tema ou tipo de peça você curte?"). Não chame a equipe.',
       });
 
       async function registrar(
@@ -96,24 +101,47 @@ export function criarBuscarProdutos(
   };
 }
 
+/** Opção mostrada à IA: produto de uma variação só vem sem lista de variações. */
+export type Opcao =
+  | { id: string; nome: string; variacao_id: string; preco: string }
+  | {
+      id: string;
+      nome: string;
+      variacoes: { id: string; nome: string; preco: string }[];
+    };
+
 /**
- * Até 3 produtos com variações disponíveis e preço formatado pelo código,
- * com a 1ª foto e o link da página quando a loja tiver.
+ * Até 3 produtos com variações disponíveis e preço formatado pelo código.
+ * Produto de uma variação só (sem nome de variação) vem com variacao_id e
+ * preço direto: a Vic não cita a variação. Foto e link da página não vão
+ * para a IA (a foto sai pelo mostrar_foto, com legenda do código).
  */
-export function paraOpcoes(lista: Produto[]) {
+export function paraOpcoes(lista: Produto[]): Opcao[] {
   return lista
-    .map((p) => ({
-      id: p.id,
-      nome: p.nome,
-      ...(p.foto ? { foto: p.foto } : {}),
-      ...(p.link ? { link: p.link } : {}),
-      variacoes: p.variacoes.filter(disponivel).map((v) => ({
-        id: v.id,
-        nome: v.nome || 'única',
-        preco: precoParaMostrar(v),
-      })),
-    }))
-    .filter((p) => p.variacoes.length > 0)
+    .map((p): Opcao | undefined => {
+      const disponiveis = p.variacoes.filter(disponivel);
+      if (disponiveis.length === 0) return undefined;
+      const [unica] = p.variacoes;
+      if (p.variacoes.length === 1 && !unica.nome.trim()) {
+        return {
+          id: p.id,
+          nome: p.nome,
+          variacao_id: unica.id,
+          preco: precoParaMostrar(unica),
+        };
+      }
+      return {
+        id: p.id,
+        nome: p.nome,
+        variacoes: disponiveis.map((v) => ({
+          id: v.id,
+          // "cor Preto", não "Cor: Preto" (a Vic diz "na cor Preto").
+          nome: variacaoNatural(v.nome),
+          preco: precoParaMostrar(v),
+        })),
+      };
+    })
+    .filter((p): p is Opcao => p !== undefined)
     .slice(0, MAX_OPCOES);
 }
 

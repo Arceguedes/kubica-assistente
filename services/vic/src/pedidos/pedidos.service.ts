@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Catalogo, disponivel } from '../catalogo/catalogo.js';
+import { ConsultaCep } from '../cep/consulta-cep.js';
 import {
   completos,
   juntarDados,
   ROTULOS,
+  validarCep,
   type DadosPedido,
   type Juncao,
 } from './dados-pedido.js';
@@ -60,17 +62,41 @@ export class PedidosService {
     @Inject(TabelaFrete) private readonly frete: TabelaFrete,
     @Inject(DadosPedidoRepository)
     private readonly dadosRepo: Pick<DadosPedidoRepository, 'obter' | 'salvar'>,
+    @Optional()
+    @Inject(ConsultaCep)
+    private readonly cep?: ConsultaCep,
   ) {}
 
   /**
    * Junta os dados que a cliente mandou (já separados pela IA) com os que
-   * estavam guardados; o código confere e-mail, CEP e UF.
+   * estavam guardados; o código confere e-mail, CEP e UF. CEP novo: rua,
+   * bairro, cidade e UF vêm da consulta de CEP (o que a cliente escreveu
+   * vale mais); se a consulta falhar, a Vic pede o que falta.
    */
   async registrarDados(
     conversaId: string,
     novos: Record<string, unknown>,
   ): Promise<Juncao> {
-    const juncao = juntarDados(await this.dadosRepo.obter(conversaId), novos);
+    const antes = await this.dadosRepo.obter(conversaId);
+    const cep = validarCep(novos.cep);
+    if (cep && cep !== antes.cep && this.cep) {
+      const achado = await this.cep.buscar(cep);
+      if (achado) {
+        const escrito = (c: string) =>
+          novos[c] !== undefined && novos[c] !== null && novos[c] !== '';
+        const doCep: Record<string, unknown> = {};
+        for (const c of ['rua', 'bairro', 'cidade', 'uf'] as const) {
+          // CEP novo troca o endereço antigo pelo da consulta.
+          if (!escrito(c)) doCep[c] = achado[c] ?? null;
+        }
+        novos = { ...novos, ...doCep };
+        // Endereço guardado de outro CEP não vale mais.
+        for (const c of ['rua', 'bairro', 'cidade', 'uf'] as const) {
+          if (doCep[c] === null) delete antes[c];
+        }
+      }
+    }
+    const juncao = juntarDados(antes, novos);
     await this.dadosRepo.salvar(conversaId, juncao.dados);
     return juncao;
   }

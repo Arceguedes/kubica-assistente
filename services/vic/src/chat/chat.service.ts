@@ -21,6 +21,7 @@ import {
   APRESENTACAO,
   FRASE_EQUIPE,
   FRASE_ORCAMENTO,
+  FRASE_ROBO,
   PERGUNTA_INICIAL,
   TITULO_BOTAO_EQUIPE,
 } from '../frases.js';
@@ -92,6 +93,31 @@ export function soSaudacao(mensagem: string): boolean {
   );
 }
 
+/**
+ * Mensagem que só pergunta se a Vic é robô, bot, IA, assistente virtual ou
+ * pessoa ("você é um robô?", "é IA?", "é gente?"). Com outro assunto junto
+ * ("você é robô? tem chaveiro?") ou pedido de pessoa ("quero falar com uma
+ * pessoa"), não: segue o fluxo normal.
+ */
+export function soPerguntaSeERobo(mensagem: string): boolean {
+  const t = mensagem
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const quem =
+    '(robo|robozinho|bot|chatbot|ia|uma ia|inteligencia artificial|uma inteligencia artificial|assistente virtual|' +
+    'pessoa de verdade|pessoa real|pessoa|gente|gente de verdade|humana|humano|maquina|uma maquina)';
+  const padrao = new RegExp(
+    `^((oi|ola|opa|vic|ei|me diz|me fala|so uma pergunta|pergunta) )*` +
+      `((voce|vc|tu|isso|aqui) )?((e|eh|sera que e|sera que voce e|e mesmo) )?((um|uma) )?` +
+      `${quem}( mesmo| de verdade| ou (pessoa|gente|humana|humano|robo|bot|ia))?$`,
+  );
+  return padrao.test(t);
+}
+
 /** Tira o "Oi!"/"Olá!" do começo do texto da IA (a apresentação já cumprimentou). */
 export function semCumprimento(texto: string): string {
   return texto.replace(/^\s*(o+i+e*|ol[aá]+|opa+)\b[\s!,.]*/i, '');
@@ -146,9 +172,19 @@ export class ChatService {
 
     const primeira = !conversa.avisoLgpdEm;
     let resposta = '';
-    if (primeira && soSaudacao(mensagem)) {
-      // Só "oi": a apresentação com a pergunta inicial, sem IA (uma saudação só).
-      resposta = `${APRESENTACAO} ${PERGUNTA_INICIAL}`;
+    const fixa =
+      primeira && soSaudacao(mensagem)
+        ? // Só "oi": a apresentação com a pergunta inicial (uma saudação só).
+          `${APRESENTACAO} ${PERGUNTA_INICIAL}`
+        : soPerguntaSeERobo(mensagem)
+          ? // Só "é robô?": a verdade numa frase fixa, antes do classificador.
+            primeira
+            ? `${APRESENTACAO}\n\n${FRASE_ROBO}`
+            : FRASE_ROBO
+          : undefined;
+    if (fixa) {
+      // Resposta fixa, sem IA.
+      resposta = fixa;
       yield resposta;
       await this.eventos.registrar({
         conversaId,
@@ -157,7 +193,7 @@ export class ChatService {
         dados: { intencao: 'duvida', origem: 'regra' },
       });
       await this.repo.gravarTroca(conversaId, mensagem, resposta, 'vic');
-      await this.conversas.marcarAvisoLgpd(conversaId);
+      if (primeira) await this.conversas.marcarAvisoLgpd(conversaId);
       await this.eventos.registrar({
         conversaId,
         agente: 'vic',
@@ -197,6 +233,7 @@ export class ChatService {
     });
 
     let texto = '';
+    let semEnvio = '';
     let motivo: MotivoPassagem | undefined;
     let fatos: Record<string, unknown> = { intencao };
     const saida = new SaidaConversa();
@@ -263,6 +300,8 @@ export class ChatService {
             break;
           }
           let pedaco = passo.value;
+          // Com foto, a legenda da imagem fala com a cliente: o texto da IA não vai.
+          if (saida.imagens.length > 0) continue;
           if (inicioIa !== undefined) {
             inicioIa += pedaco;
             if (inicioIa.trim().length < 12) continue;
@@ -272,7 +311,7 @@ export class ChatService {
           texto += pedaco;
           yield pedaco;
         }
-        if (inicioIa) {
+        if (inicioIa && saida.imagens.length === 0) {
           const pedaco = semCumprimento(inicioIa);
           texto += pedaco;
           if (pedaco) yield pedaco;
@@ -299,8 +338,14 @@ export class ChatService {
         }
         // Resumo, fotos e botões montados pelo código vão depois do texto da IA.
         const extra = [...saida.anexos];
-        if (opcoes.imagens) opcoes.imagens.push(...saida.imagens);
-        else extra.push(...saida.imagens.map(textoDaImagem));
+        if (opcoes.imagens) {
+          opcoes.imagens.push(...saida.imagens);
+          // A imagem vai à parte, mas o histórico guarda a legenda (o que a
+          // cliente leu): sem isso, a IA vê um turno vazio e manda a foto de novo.
+          if (saida.imagens.length > 0) {
+            semEnvio = saida.imagens.map((i) => i.legenda).join('\n\n');
+          }
+        } else extra.push(...saida.imagens.map(textoDaImagem));
         if (opcoes.acoes) opcoes.acoes.push(...saida.acoes);
         else extra.push(...saida.acoes.map(textoDaAcao));
         if (extra.length > 0) {
@@ -311,6 +356,8 @@ export class ChatService {
       }
     }
     resposta += texto;
+    // Guardado no histórico, mas já enviado por outro meio (legenda da foto).
+    if (semEnvio) resposta += (resposta.trim() ? '\n\n' : '') + semEnvio;
 
     const agenteFinal = nomeAgente ?? 'vic';
     await this.repo.gravarTroca(conversaId, mensagem, resposta, agenteFinal);

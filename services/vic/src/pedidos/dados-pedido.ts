@@ -162,6 +162,54 @@ export function completos(d: DadosPedido): DadosCompletos | undefined {
   };
 }
 
+const ARTIGO: Record<string, string> = {
+  nome: 'o nome',
+  sobrenome: 'o sobrenome',
+  email: 'o e-mail',
+  cep: 'o CEP',
+  rua: 'a rua',
+  numero: 'o número',
+  bairro: 'o bairro',
+  cidade: 'a cidade',
+  uf: 'o estado',
+};
+
+/**
+ * O que falta, do jeito que a Vic pede: "o nome completo", "o número",
+ * "o endereço com CEP" (sem CEP, o endereço todo), "o e-mail completo"
+ * (inválido).
+ */
+export function faltaParaCliente(
+  faltando: string[],
+  invalidos: string[] = [],
+): string[] {
+  const falta = new Set(faltando);
+  const ruim = new Set(invalidos);
+  const itens: string[] = [];
+  if (falta.has('nome') && falta.has('sobrenome')) {
+    itens.push('o nome completo');
+  } else {
+    for (const c of ['nome', 'sobrenome'] as const) {
+      if (ruim.has(c)) itens.push(`${ARTIGO[c]} correto`);
+      else if (falta.has(c)) itens.push(ARTIGO[c]);
+    }
+  }
+  if (ruim.has('email')) itens.push('o e-mail completo');
+  else if (falta.has('email')) itens.push('o e-mail');
+  const endereco = ['cep', 'rua', 'numero', 'bairro', 'cidade', 'uf'];
+  if (falta.has('cep') && !ruim.has('cep')) {
+    if (endereco.some((c) => c !== 'cep' && falta.has(c))) {
+      itens.push('o endereço com CEP');
+      return itens;
+    }
+  }
+  for (const c of endereco) {
+    if (ruim.has(c)) itens.push(`${ARTIGO[c]} correto`);
+    else if (falta.has(c)) itens.push(ARTIGO[c]);
+  }
+  return itens;
+}
+
 /** "60160230" → "60160-230". */
 export function formatarCep(cep: string): string {
   return `${cep.slice(0, 5)}-${cep.slice(5)}`;

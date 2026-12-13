@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/bloquear-env.mjs"
+            "command": "node \"${CLAUDE_PROJECT_DIR}/.claude/hooks/bloquear-env.mjs\""
           }
         ]
       }

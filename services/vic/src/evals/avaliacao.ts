@@ -10,23 +10,23 @@ export type Categoria =
 export const LIMITE_CARACTERES = 280;
 
 /**
- * Lista "Proibido" da skill kubica-voz-whatsapp (sem acento e minúsculo,
- * como sai do normalizar). O travessão é conferido no texto cru.
+ * Lista 3.1 da skill kubica-voz-whatsapp (proibidas), sem acento e
+ * minúsculo, como sai do normalizar. As da 3.2 (liberadas com condição,
+ * ex.: "Claro!", "Posso ajudar em mais alguma coisa?") não reprovam. O
+ * travessão é conferido no texto cru; o trio de adjetivos não tem detector.
  */
 export const PROIBIDAS = [
-  'claro!',
   'otima pergunta',
-  'fico feliz em ajudar',
-  'como posso te ajudar hoje',
   'entendo sua frustracao',
-  'desculpe, nao entendi',
-  'posso ajudar em algo mais',
-  'posso te ajudar com mais alguma coisa',
   'espero ter ajudado',
   'prezado',
   'informamos que',
+  'gostaria de informar',
   'segue abaixo',
   'vou verificar no sistema',
+  'xuxu',
+  'meu amor',
+  'querida',
 ] as const;
 const NAO_E_SO = /\bnao e so\b[^.?!\n]*,\s*e\b/;
 const TRAVESSAO = '\u2014';

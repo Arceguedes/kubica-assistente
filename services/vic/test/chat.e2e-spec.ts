@@ -67,6 +67,7 @@ describe('Chat (e2e)', () => {
     // Testes nunca usam a loja real, mesmo com a Nuvemshop configurada.
     process.env.CATALOGO_PROVEDOR = 'arquivo';
     process.env.PAGAMENTO_PROVEDOR = 'falso';
+    process.env.CEP_PROVEDOR = 'falso';
     process.env.PAINEL_TOKEN = 'token-e2e';
     process.env.CANAL_TOKEN = 'canal-e2e';
     const moduleFixture = await Test.createTestingModule({
@@ -413,7 +414,9 @@ describe('Chat (e2e)', () => {
       contato: waId,
       botaoId: botao.id,
     }).expect(200);
-    expect(r3.body.texto).toMatch(/^Pronto! Aqui está o link para pagar: http/);
+    expect(r3.body.texto).toMatch(
+      /^Prontinho! Aqui está o link para pagamento: http/,
+    );
     const { rows: ped } = await pool.query(
       'SELECT estado FROM pedidos WHERE id = $1',
       [botao.id.replace('gerar_link:', '')],
@@ -438,7 +441,8 @@ describe('Chat (e2e)', () => {
     expect(init.headers).toMatchObject({ 'x-canal-token': 'canal-e2e' });
     expect(JSON.parse(init.body as string)).toEqual({
       contato: waId,
-      texto: 'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
+      texto:
+        'Pagamento recebido! Obrigada pela compra! Seu pedido já está com a equipe da Kubica.',
     });
   });
 
@@ -505,7 +509,9 @@ describe('Chat (e2e)', () => {
     const nove = await resumo();
     await envelhecer(nove.pedidoId, 9);
     const r3 = await canal('botao', { contato: waId, botaoId: nove.botaoId });
-    expect(r3.body.texto).toMatch(/^Pronto! Aqui está o link para pagar: http/);
+    expect(r3.body.texto).toMatch(
+      /^Prontinho! Aqui está o link para pagamento: http/,
+    );
 
     const { rows } = await pool.query(
       `SELECT p.id, p.estado, c.estado AS conversa,
@@ -564,7 +570,7 @@ describe('Chat (e2e)', () => {
       .expect(200);
     expect(deNovo.body).toEqual(link.body);
     expect(link.body.mensagem).toBe(
-      `Pronto! Aqui está o link para pagar: ${link.body.url}`,
+      `Prontinho! Aqui está o link para pagamento: ${link.body.url}`,
     );
 
     gateway.mockClear();
@@ -594,7 +600,7 @@ describe('Chat (e2e)', () => {
     );
     expect(msgs.slice(-2).map((m) => m.texto)).toEqual([
       link.body.mensagem,
-      'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
+      'Pagamento recebido! Obrigada pela compra! Seu pedido já está com a equipe da Kubica.',
     ]);
 
     await request(app.getHttpServer())

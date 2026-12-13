@@ -12,6 +12,10 @@ import {
 import { resumoDoPedido } from './resumo.js';
 import { validarEmail } from './contato.js';
 import type { DadosPedido } from './dados-pedido.js';
+import { faltaParaCliente } from './dados-pedido.js';
+import type { ConsultaCep } from '../cep/consulta-cep.js';
+import { FalsoConsultaCep } from '../cep/adaptadores/falso.consulta-cep.js';
+import { fraseFaltaDado } from '../frases.js';
 
 function tabelaFrete(valores: Record<string, number | null>) {
   const pasta = mkdtempSync(join(tmpdir(), 'fretes-'));
@@ -50,7 +54,8 @@ const DADOS = {
 
 async function montar(
   frete: Record<string, number | null> = { CE: 1590, SP: null },
-  dados: Record<string, unknown> | undefined = DADOS,
+  dados: Record<string, unknown> | null = DADOS,
+  cep: ConsultaCep = new FalsoConsultaCep({}),
 ) {
   const repo = { criar: vi.fn().mockResolvedValue(undefined) };
   const service = new PedidosService(
@@ -58,6 +63,7 @@ async function montar(
     new ArquivoCatalogo(),
     tabelaFrete(frete),
     guardaDados(),
+    cep,
   );
   if (dados) await service.registrarDados(CONVERSA, dados);
   return { repo, service };
@@ -223,6 +229,88 @@ describe('PedidosService.preparar', () => {
     });
     expect(resumoDoPedido(p)).toContain('Retirada na loja: sem frete');
     expect(resumoDoPedido(p)).not.toContain('Entrega:');
+  });
+});
+
+describe('PedidosService.registrarDados com CEP', () => {
+  const VIACEP = new FalsoConsultaCep({
+    '60450350': {
+      rua: 'Rua Exemplo',
+      bairro: 'Benfica',
+      cidade: 'Fortaleza',
+      uf: 'CE',
+    },
+  });
+
+  it('CEP 60450350 sem número: rua, bairro, cidade e UF vêm da consulta; falta só o número', async () => {
+    const { service } = await montar(undefined, null, VIACEP);
+    const r = await service.registrarDados(CONVERSA, {
+      nome: 'Ana',
+      sobrenome: 'Souza',
+      email: 'ana@gmail.com',
+      cep: '60450350',
+    });
+    expect(r.dados).toMatchObject({
+      cep: '60450350',
+      rua: 'Rua Exemplo',
+      bairro: 'Benfica',
+      cidade: 'Fortaleza',
+      uf: 'CE',
+    });
+    expect(r.faltando).toEqual(['numero']);
+    expect(fraseFaltaDado(faltaParaCliente(r.faltando))).toBe(
+      'Falta só o número, poderia me informar?',
+    );
+  });
+
+  it('o que a cliente escreveu vale mais que a consulta', async () => {
+    const { service } = await montar(undefined, null, VIACEP);
+    const r = await service.registrarDados(CONVERSA, {
+      cep: '60450350',
+      rua: 'Av. da Universidade',
+      numero: '10',
+    });
+    expect(r.dados).toMatchObject({
+      rua: 'Av. da Universidade',
+      bairro: 'Benfica',
+    });
+  });
+
+  it('consulta falhou: pede o que falta como antes (o endereço com CEP vira itens)', async () => {
+    const { service } = await montar(undefined, null);
+    const r = await service.registrarDados(CONVERSA, {
+      nome: 'Ana Souza',
+      email: 'ana@gmail.com',
+      cep: '60450350',
+    });
+    expect(fraseFaltaDado(faltaParaCliente(r.faltando))).toBe(
+      'Falta só a rua, o número, o bairro, a cidade e o estado, poderia me informar?',
+    );
+  });
+
+  it('frases de falta: nome completo, endereço com CEP, e-mail completo', () => {
+    expect(
+      fraseFaltaDado(
+        faltaParaCliente(
+          [
+            'nome',
+            'sobrenome',
+            'cep',
+            'rua',
+            'numero',
+            'bairro',
+            'cidade',
+            'uf',
+          ],
+          [],
+        ),
+      ),
+    ).toBe(
+      'Falta só o nome completo e o endereço com CEP, poderia me informar?',
+    );
+    expect(fraseFaltaDado(faltaParaCliente(['email'], ['email']))).toBe(
+      'Falta só o e-mail completo, poderia me informar?',
+    );
   });
 });
 

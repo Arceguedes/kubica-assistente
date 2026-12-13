@@ -27,7 +27,7 @@ describe('SYSTEM_PROMPT da VIC', () => {
   it('mantém o Papel e troca Personalidade, Regras e Formato pelo bloco da skill', () => {
     expect(SYSTEM_PROMPT).toMatch(/^# Papel\nVocê é a Vic, atendente virtual/);
     for (const linha of [
-      'Você fala como a equipe da Kubica no WhatsApp: direta, calorosa, geek, sem infantilizar ninguém.',
+      'Você fala como a equipe da Kubica no WhatsApp: cordial, calorosa, geek, sem infantilizar ninguém.',
       '- Só fale da Kubica: produtos, pedidos, entregas, trocas. Fora disso, diga em 1 linha que aqui você só cuida da loja.',
       '- Preço, prazo, frete, estoque e total: só o que vier de ferramenta. Sem ferramenta, não diga número.',
       '- 1 mensagem, até 280 caracteres, ideias separadas por quebra de linha. Lista só no resumo do pedido.',
@@ -79,19 +79,44 @@ describe('SYSTEM_PROMPT da VIC', () => {
 
   it('dados do pedido numa mensagem só, sem estado separado', () => {
     expect(SYSTEM_PROMPT).toContain(
-      'Pra fechar, me passa seu nome completo e e-mail? E o endereço com CEP, se não for retirar.',
+      'Pra finalizar, poderia me informar seu nome completo e e-mail? E o endereço com CEP, se não for para retirada.',
     );
+    expect(SYSTEM_PROMPT).toContain('Falta só o número, poderia me informar?');
     expect(SYSTEM_PROMPT).toContain('Não pergunte o estado separado');
     expect(SYSTEM_PROMPT).toContain('registrar_dados_pedido');
     expect(SYSTEM_PROMPT).not.toContain('um por mensagem');
   });
 
-  it('lista de proibidas e travessão', () => {
+  it('frases: proibidas (3.1), liberadas com condição (3.2) e cortesia (3.3)', () => {
+    const proibidas = SYSTEM_PROMPT.split('\n').find((l) =>
+      l.startsWith('- Proibidas:'),
+    )!;
+    for (const f of [
+      '"Ótima pergunta"',
+      '"Gostaria de informar"',
+      'travessão (—)',
+      'apelidos carinhosos',
+    ]) {
+      expect(proibidas).toContain(f);
+    }
+    expect(proibidas).not.toContain('Claro!');
+    const liberadas = SYSTEM_PROMPT.split('\n').find((l) =>
+      l.startsWith('- Liberadas com condição:'),
+    )!;
     for (const f of [
       '"Claro!"',
-      '"Como posso te ajudar hoje?"',
-      '"Posso ajudar em algo mais?"',
-      'travessão (—)',
+      '"Posso ajudar em mais alguma coisa?"',
+      '"Perfeito, anotado!"',
+      '"Obrigada por avisar!"',
+    ]) {
+      expect(liberadas).toContain(f);
+    }
+    for (const f of [
+      '"poderia", "por favor", "consegue nos confirmar", "gostaria de"',
+      'nunca cobrança ("Quer?", "Qual é?", "Me passa")',
+      'Nunca "Fechado:"',
+      '"variação única"',
+      'Consegue nos confirmar se é este produto mesmo que você procura? Podemos enviar uma foto para confirmar.',
     ]) {
       expect(SYSTEM_PROMPT).toContain(f);
     }
@@ -106,13 +131,19 @@ describe('SYSTEM_PROMPT da VIC', () => {
 
   it('estoque ou variações: termina só com a pergunta da variação', () => {
     expect(SYSTEM_PROMPT).toContain(
-      'termine só com a pergunta da variação (ex.: "Qual você prefere?"), sem outra pergunta.',
+      'termine só com a pergunta da variação (ex.: "Qual delas você gostaria de levar?"), sem outra pergunta.',
     );
   });
 
   it('ferramentas: foto pela mostrar_foto e variação pelo nome', () => {
     expect(SYSTEM_PROMPT).toContain('chame mostrar_foto');
-    expect(SYSTEM_PROMPT).toContain('nunca "Variação 1"');
+    expect(SYSTEM_PROMPT).toContain('nunca "Cor: Preto" nem "Variação 1"');
+    expect(SYSTEM_PROMPT).toContain(
+      'Uma unidade do Biscoito Kubica - Engrenagem na cor Preto',
+    );
+    expect(SYSTEM_PROMPT).toContain(
+      'Não fale de total, frete nem resumo antes de a pessoa escolher.',
+    );
   });
 });
 

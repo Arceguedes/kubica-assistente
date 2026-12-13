@@ -91,6 +91,7 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
     process.env.IA_PROVEDOR = 'falso';
     process.env.CATALOGO_PROVEDOR = 'arquivo';
     process.env.PAGAMENTO_PROVEDOR = 'falso';
+    process.env.CEP_PROVEDOR = 'falso';
     process.env.CANAL_TOKEN = CANAL_TOKEN;
     process.env.PAINEL_TOKEN = 'painel-demo-e2e';
     // O link do pagamento falso abre a página "Pagar (teste)" deste gateway.
@@ -322,7 +323,9 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
     const [link] = await demo({ botaoId: resumo.botoes[0].id });
     const pedidoId = resumo.botoes[0].id.replace('gerar_link:', '');
     const url = `${urlGateway}/pagar/${pedidoId}`;
-    expect(link.texto).toBe(`Pronto! Aqui está o link para pagar: ${url}`);
+    expect(link.texto).toBe(
+      `Prontinho! Aqui está o link para pagamento: ${url}`,
+    );
 
     const pagina = await fetch(url);
     expect(pagina.status).toBe(200);
@@ -344,7 +347,7 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
       mensagens: { texto: string }[];
     };
     expect(mensagens.map((m) => m.texto)).toEqual([
-      'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
+      'Pagamento recebido! Obrigada pela compra! Seu pedido já está com a equipe da Kubica.',
     ]);
 
     // Pedido pago no banco e no painel.

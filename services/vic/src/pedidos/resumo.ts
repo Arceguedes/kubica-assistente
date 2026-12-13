@@ -1,4 +1,5 @@
 import { formatarReais } from '../catalogo/dinheiro.js';
+import { variacaoNatural } from '../catalogo/variacao.js';
 import { enderecoEmLinha } from './dados-pedido.js';
 import type { Pedido } from './pedidos.repository.js';
 
@@ -6,7 +7,7 @@ import type { Pedido } from './pedidos.repository.js';
 export function resumoDoPedido(p: Pedido): string {
   const linhas = ['*Resumo do pedido*'];
   p.itens.forEach((i, n) => {
-    const variacao = i.variacao ? ` (${i.variacao})` : '';
+    const variacao = i.variacao ? ` (${variacaoNatural(i.variacao)})` : '';
     const total = formatarReais(i.precoUnitCentavos * i.quantidade);
     const cada =
       i.quantidade > 1 ? ` (${formatarReais(i.precoUnitCentavos)} cada)` : '';

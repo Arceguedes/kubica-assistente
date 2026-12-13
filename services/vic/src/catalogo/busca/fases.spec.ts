@@ -1,3 +1,4 @@
+import { variacaoNatural } from '../variacao.js';
 import type { Catalogo, ProdutoCatalogo } from '../catalogo.js';
 import { BuscaCatalogo } from './busca-catalogo.js';
 import { buscarPorFases } from './palavra.js';
@@ -160,5 +161,16 @@ describe('busca por fases (frase inteira, todas as palavras, parte)', () => {
     expect(semantica.buscar).not.toHaveBeenCalled();
     await busca.buscar('zelda dourado', 9);
     expect(semantica.buscar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('variacaoNatural', () => {
+  it.each([
+    ['Cor: Preto', 'cor Preto'],
+    ['Cor: Azul / Tamanho: P', 'cor Azul, tamanho P'],
+    ['Quantidade de botões: 2', 'quantidade de botões 2'],
+    ['Azul', 'Azul'],
+  ])('%s → %s', (entrada, saida) => {
+    expect(variacaoNatural(entrada)).toBe(saida);
   });
 });

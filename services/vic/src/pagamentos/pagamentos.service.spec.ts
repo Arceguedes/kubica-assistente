@@ -1,5 +1,9 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
-import { FRASE_PRECO_MUDOU, FRASE_RESUMO_VENCIDO } from '../frases.js';
+import {
+  FRASE_PAGO,
+  FRASE_PRECO_MUDOU,
+  FRASE_RESUMO_VENCIDO,
+} from '../frases.js';
 import type {
   Pedido,
   PedidosRepository,
@@ -94,7 +98,9 @@ describe('PagamentosService', () => {
 
     expect(a).toEqual(b);
     expect(a.url).toBe(`http://localhost:3000/pagar/${PEDIDO.id}`);
-    expect(a.mensagem).toBe(`Pronto! Aqui está o link para pagar: ${a.url}`);
+    expect(a.mensagem).toBe(
+      `Prontinho! Aqui está o link para pagamento: ${a.url}`,
+    );
     expect(repo.criar).toHaveBeenCalledTimes(1);
     expect(repo.criar).toHaveBeenCalledWith(
       expect.objectContaining({ valorCentavos: 3990, provedor: 'falso' }),
@@ -170,7 +176,7 @@ describe('PagamentosService', () => {
     expect(aviso.avisar).toHaveBeenCalledTimes(1);
     expect(aviso.avisar).toHaveBeenCalledWith(
       'c1',
-      'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
+      'Pagamento recebido! Obrigada pela compra! Seu pedido já está com a equipe da Kubica.',
     );
 
     expect(p.estado).toBe('confirmado');
@@ -181,11 +187,7 @@ describe('PagamentosService', () => {
         dados: { pedidoId: PEDIDO.id, valorCentavos: 3990 },
       }),
     );
-    expect(chat.gravarDoBot).toHaveBeenLastCalledWith(
-      'c1',
-      'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
-      'vic',
-    );
+    expect(chat.gravarDoBot).toHaveBeenLastCalledWith('c1', FRASE_PAGO, 'vic');
     expect(provedor.confirmados).toEqual([`falso-${PEDIDO.id}`]);
   });
 

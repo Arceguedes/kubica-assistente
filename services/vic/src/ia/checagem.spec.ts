@@ -56,7 +56,7 @@ describe('problemasDoTexto', () => {
       },
     ];
     expect(versaoDoCodigo(mensagens)).toBe(
-      '*Cookie Napolitano 2.0*: de R$ 49,90 por R$ 44,90\nQual você prefere?',
+      '*Cookie Napolitano 2.0*: de R$ 49,90 por R$ 44,90\nGostaria de levar alguma destas opções?',
     );
     expect(versaoDoCodigo(mensagens.slice(0, 1))).toBeUndefined();
   });
@@ -131,7 +131,7 @@ describe('rodarLaco com checagem', () => {
       textoSimples('Pelas fotos é de gato, R$ 13,00.'),
     );
     expect(texto).toBe(
-      '*Cookie Napolitano 2.0*: de R$ 49,90 por R$ 44,90\nQual você prefere?',
+      '*Cookie Napolitano 2.0*: de R$ 49,90 por R$ 44,90\nGostaria de levar alguma destas opções?',
     );
   });
 

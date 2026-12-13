@@ -19,7 +19,7 @@ class CatalogoFixo {
       camadas: [],
     });
   }
-  alternativas(limite: number) {
+  alternativas(_texto: string, limite: number) {
     return Promise.resolve(this.emEstoque.slice(0, limite));
   }
 }
@@ -60,9 +60,14 @@ describe('buscar_produtos', () => {
     expect(produtos[0].variacoes).toEqual([
       { id: 'a-1', nome: 'Cor 1', preco: 'R$ 39,91' },
     ]);
-    expect(produtos[1].variacoes).toEqual([
-      { id: 'c-0', nome: 'única', preco: 'R$ 39,90' },
-    ]);
+    // Produto de uma variação só: sem lista e sem "única" (a Vic não cita).
+    expect(produtos[1]).toEqual({
+      id: 'c',
+      nome: 'Produto c',
+      variacao_id: 'c-0',
+      preco: 'R$ 39,90',
+    });
+    expect(JSON.stringify(produtos)).not.toContain('única');
     expect(JSON.stringify(produtos)).not.toMatch(/estoque|precoCentavos|3990/);
   });
 
@@ -78,11 +83,11 @@ describe('buscar_produtos', () => {
     });
   });
 
-  it('sem resultado: "nenhum produto para <termo>" e até 3 alternativas em estoque', async () => {
+  it('sem resultado: "nenhum produto para <termo>" e até 3 alternativas próximas (vêm da busca)', async () => {
     const f = criarBuscarProdutos(
       new CatalogoFixo(
         [p('a', 0)],
-        [p('x', 9), p('y', null), p('z', 0), p('w', 2), p('k', 1)],
+        [p('x', 9), p('y', null), p('w', 2), p('k', 1)],
       ),
       eventos,
     );
@@ -113,15 +118,19 @@ describe('buscar_produtos', () => {
     });
   });
 
-  it('nada em estoque em lugar nenhum: oferece chamar a equipe, sem evento', async () => {
-    const f = criarBuscarProdutos(new CatalogoFixo([], [p('z', 0)]), eventos);
+  it('nada próximo: sem lista; pergunta o tema com cortesia, sem equipe e sem evento', async () => {
+    const f = criarBuscarProdutos(new CatalogoFixo([], []), eventos);
 
     const r = JSON.parse(
       await f.executar({ busca: 'anime' }, { conversaId: 'c1' }),
     );
 
     expect(r.alternativas).toEqual([]);
-    expect(r.instrucao).toContain('chamar a equipe');
+    expect(r.instrucao).toContain('Não liste produto nenhum');
+    expect(r.instrucao).toContain(
+      'Poderia nos contar qual tema ou tipo de peça você curte?',
+    );
+    expect(r.instrucao).toContain('Não chame a equipe');
     expect(eventos.registrar).not.toHaveBeenCalled();
   });
 
@@ -166,7 +175,7 @@ describe('buscar_produtos', () => {
 });
 
 describe('paraOpcoes: foto e link', () => {
-  it('a 1ª foto e o link da página vão junto quando a loja tem', () => {
+  it('foto e link da página não vão para a IA', () => {
     const [comFoto, semFoto] = paraOpcoes([
       {
         id: 'a',
@@ -181,12 +190,11 @@ describe('paraOpcoes: foto e link', () => {
         variacoes: [{ id: 'w', nome: '', precoCentavos: 1000, estoque: null }],
       },
     ]);
-    expect(comFoto).toMatchObject({
-      foto: 'https://cdn.exemplo/a.png',
-      link: 'https://loja.exemplo/produtos/a/',
-    });
-    expect(semFoto).not.toHaveProperty('foto');
-    expect(semFoto).not.toHaveProperty('link');
+    // Foto e link da página não vão para a IA (sem bastidores na conversa).
+    for (const x of [comFoto, semFoto]) {
+      expect(x).not.toHaveProperty('foto');
+      expect(x).not.toHaveProperty('link');
+    }
   });
 });
 

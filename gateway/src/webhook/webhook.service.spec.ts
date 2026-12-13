@@ -106,7 +106,7 @@ describe('WebhookService + Atendimento', () => {
     );
     expect(graph.enviarTexto).toHaveBeenCalledWith(
       '5585999991234',
-      'Vou chamar a equipe da Kubica para te ajudar.',
+      'Vou chamar a equipe da Kubica para lhe ajudar, só um instante, por favor.',
     );
   });
 

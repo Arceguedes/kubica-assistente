@@ -4,7 +4,7 @@ import {
   GuardaEmbeddings,
   type Semelhante,
 } from '../embeddings/produto-embeddings.repository.js';
-import { BuscaCatalogo } from './busca-catalogo.js';
+import { BuscaCatalogo, personalizado } from './busca-catalogo.js';
 import {
   BuscaSemantica,
   LIMIAR_PADRAO,
@@ -233,20 +233,61 @@ describe('busca híbrida', () => {
   });
 });
 
-describe('alternativas', () => {
-  it('em estoque, as de maior estoque primeiro; sem limite conta como maior; esgotado fica fora', async () => {
-    const busca = new BuscaCatalogo(
-      catalogo([
-        p('pouco', { variacoes: [v(2)] }),
-        p('esgotado', { variacoes: [v(0), v(0)] }),
-        p('muito', { variacoes: [v(7), v(5), v(0)] }),
-        p('sem-limite', { variacoes: [v(null)] }),
-      ]),
+describe('alternativas (busca sem resultado)', () => {
+  // Cosseno com "search_query: goku": Dragão 0,8; Clicker Personalizado 0,9;
+  // Esgotado 0,9; Luminária 0,5 (abaixo do limiar de 0,6).
+  const VETORES = {
+    goku: [1, 0, 0],
+    geladeira: [0, 0, 1],
+    'Dragão Articulado': [0.8, 0.6, 0],
+    'Clicker Personalizado': [0.9, 0.436, 0],
+    'Esgotado Anime': [0.9, 0.436, 0],
+    'Luminária Lua': [0.5, 0.866, 0],
+  };
+  const PRODUTOS_ALT = [
+    p('Dragão Articulado'),
+    p('Clicker Personalizado com a Sua Arte'),
+    p('Esgotado Anime', { variacoes: [v(0)] }),
+    p('Luminária Lua'),
+  ];
+  const montar = () =>
+    new BuscaCatalogo(
+      catalogo(PRODUTOS_ALT),
+      new BuscaSemantica(new EmbeddingsFalso(VETORES), new GuardaMemoria()),
     );
-    expect((await busca.alternativas(3)).map((x) => x.id)).toEqual([
-      'sem-limite',
-      'muito',
-      'pouco',
-    ]);
+
+  it('só os próximos pelo significado acima do limiar, em estoque e nunca personalizados', async () => {
+    const r = await montar().alternativas('goku', 3);
+    expect(r.map((x) => x.id)).toEqual(['Dragão Articulado']);
+  });
+
+  it('nenhum acima do limiar: lista vazia (a Vic pergunta o tema)', async () => {
+    expect(await montar().alternativas('geladeira', 3)).toEqual([]);
+  });
+
+  it('sem camada de significado: lista vazia', async () => {
+    expect(
+      await new BuscaCatalogo(catalogo(PRODUTOS_ALT)).alternativas('goku', 3),
+    ).toEqual([]);
+  });
+
+  it('personalizado: pelo nome, tag ou categoria', () => {
+    expect(
+      personalizado({
+        nome: 'Clicker Personalizado com a Sua Arte ou Logo',
+        tags: [],
+        categorias: [],
+      }),
+    ).toBe(true);
+    expect(
+      personalizado({ nome: 'Placa', tags: ['sob medida'], categorias: [] }),
+    ).toBe(true);
+    expect(
+      personalizado({
+        nome: 'Expositor para Artistas',
+        tags: [],
+        categorias: [],
+      }),
+    ).toBe(false);
   });
 });
