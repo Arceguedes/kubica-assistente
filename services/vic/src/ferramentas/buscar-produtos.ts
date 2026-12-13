@@ -60,8 +60,11 @@ export function criarBuscarProdutos(
         return JSON.stringify({ produtos });
       }
 
-      // Busca vazia nunca encerra a venda: oferece o que tem em estoque.
-      const alternativas = paraOpcoes(await busca.alternativas(MAX_OPCOES * 3));
+      // Busca vazia nunca encerra a venda: oferece o que tem em estoque,
+      // só nome e preço (a lista cabe em 1 mensagem de até 280 caracteres).
+      const alternativas = paraAlternativas(
+        await busca.alternativas(MAX_OPCOES * 3),
+      );
       await registrar(contexto?.conversaId, alternativas, true);
       return JSON.stringify({
         produtos: [],
@@ -69,7 +72,8 @@ export function criarBuscarProdutos(
         alternativas,
         instrucao: alternativas.length
           ? 'Diga em 1 frase curta que não há produto para esse termo e ofereça estas alternativas em estoque, ' +
-            '1 linha cada, só com nome e preço exatamente como vieram. Não pergunte outro tema antes de oferecer.'
+            '1 linha cada, só com nome e preço exatamente como vieram, e termine com 1 pergunta. ' +
+            'Tudo em até 280 caracteres. Não pergunte outro tema antes de oferecer.'
           : 'Não há produto em estoque agora. Diga isso em 1 frase e ofereça chamar a equipe. Não invente produto.',
       });
 
@@ -111,6 +115,27 @@ export function paraOpcoes(lista: Produto[]) {
     }))
     .filter((p) => p.variacoes.length > 0)
     .slice(0, MAX_OPCOES);
+}
+
+/**
+ * Alternativas de uma busca vazia: até 3, só id, nome e preço (o da variação
+ * mais barata; "a partir de" quando as variações têm preços diferentes).
+ * As variações vêm depois, numa busca pelo produto escolhido.
+ */
+export function paraAlternativas(lista: Produto[]) {
+  return paraOpcoes(lista).map((p) => {
+    const precos = lista
+      .find((x) => x.id === p.id)!
+      .variacoes.filter(disponivel)
+      .sort((a, b) => a.precoCentavos - b.precoCentavos);
+    const variosPrecos = new Set(precos.map((v) => v.precoCentavos)).size > 1;
+    const preco = precoParaMostrar(precos[0]);
+    return {
+      id: p.id,
+      nome: p.nome,
+      preco: variosPrecos ? `a partir de ${preco}` : preco,
+    };
+  });
 }
 
 /** "R$ 39,90" ou, em promoção, "de R$ 39,90 por R$ 29,90" (montado pelo código). */

@@ -2,6 +2,7 @@ import type { Produto } from '../catalogo/catalogo.js';
 import {
   criarBuscarProdutos,
   MAX_OPCOES,
+  paraAlternativas,
   paraOpcoes,
 } from './buscar-produtos.js';
 import { ErroFerramenta } from './ferramenta.js';
@@ -97,7 +98,13 @@ describe('buscar_produtos', () => {
       'y',
       'w',
     ]);
-    expect(r.alternativas[0].variacoes[0].preco).toBe('R$ 39,90');
+    // Só id, nome e preço: a lista cabe numa mensagem de 280 caracteres.
+    expect(r.alternativas[0]).toEqual({
+      id: 'x',
+      nome: expect.any(String),
+      preco: 'R$ 39,90',
+    });
+    expect(r.instrucao).toContain('até 280 caracteres');
     expect(r.instrucao).toContain('ofereça estas alternativas');
     expect(eventos.registrar).toHaveBeenCalledWith({
       conversaId: 'c1',
@@ -180,5 +187,53 @@ describe('paraOpcoes: foto e link', () => {
     });
     expect(semFoto).not.toHaveProperty('foto');
     expect(semFoto).not.toHaveProperty('link');
+  });
+});
+
+describe('paraAlternativas', () => {
+  it('até 3, só nome e preço; "a partir de" quando os preços variam; cabe em 280', () => {
+    const v = (id: string, preco: number, estoque: number | null = null) => ({
+      id,
+      nome: id,
+      precoCentavos: preco,
+      estoque,
+    });
+    const lista = paraAlternativas([
+      {
+        id: 'a',
+        nome: 'Expositor para Artistas - Cores e Acessórios Customizáveis',
+        variacoes: [v('a1', 38000), v('a2', 25000), v('a3', 1000, 0)],
+      },
+      {
+        id: 'b',
+        nome: 'Biscoito Kubica - Engrenagem',
+        variacoes: [v('b1', 2490), v('b2', 2490)],
+      },
+      {
+        id: 'c',
+        nome: 'Clicker Personalizado com a Sua Arte ou Logo',
+        variacoes: [v('c1', 8990), v('c2', 16990)],
+      },
+      { id: 'd', nome: 'Quarto', variacoes: [v('d1', 100)] },
+    ]);
+    expect(lista).toEqual([
+      {
+        id: 'a',
+        nome: 'Expositor para Artistas - Cores e Acessórios Customizáveis',
+        preco: 'a partir de R$ 250,00',
+      },
+      { id: 'b', nome: 'Biscoito Kubica - Engrenagem', preco: 'R$ 24,90' },
+      {
+        id: 'c',
+        nome: 'Clicker Personalizado com a Sua Arte ou Logo',
+        preco: 'a partir de R$ 89,90',
+      },
+    ]);
+    const mensagem = [
+      'Não achei boneco do Goku, mas tem estes em estoque:',
+      ...lista.map((p) => `*${p.nome}*: ${p.preco}`),
+      'Algum te interessa?',
+    ].join('\n');
+    expect(mensagem.length).toBeLessThanOrEqual(280);
   });
 });
