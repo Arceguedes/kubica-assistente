@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VIC · Kubica</title>
+    <style>
+      :root {
+        --verde: #008069;
+        --verde-escuro: #075e54;
+        --fundo: #efeae2;
+        --balao-cliente: #d9fdd3;
+        --balao-vic: #ffffff;
+        --texto: #111b21;
+        --cinza: #667781;
+        --link: #027eb5;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        font-family: 'Segoe UI', Helvetica, Arial, sans-serif;
+        background: #d1d7db;
+        color: var(--texto);
+        display: flex;
+        justify-content: center;
+      }
+      .app {
+        width: 100%;
+        max-width: 480px;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        background: var(--fundo);
+        box-shadow: 0 0 24px rgba(0, 0, 0, 0.15);
+      }
+      header {
+        background: var(--verde);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        flex-shrink: 0;
+      }
+      .avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: #fff;
+        color: var(--verde);
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 18px;
+        flex-shrink: 0;
+      }
+      .titulo {
+        flex: 1;
+        min-width: 0;
+      }
+      .titulo h1 {
+        font-size: 16px;
+        margin: 0;
+        font-weight: 600;
+      }
+      .titulo p {
+        font-size: 13px;
+        margin: 2px 0 0;
+        opacity: 0.85;
+      }
+      .nova {
+        background: transparent;
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, 0.6);
+        border-radius: 16px;
+        padding: 6px 12px;
+        font: inherit;
+        font-size: 13px;
+        cursor: pointer;
+      }
+      .nova:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      main {
+        flex: 1;
+        overflow-y: auto;
+        padding: 12px 14px 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .sistema {
+        align-self: center;
+        background: #ffeecd;
+        color: #54656f;
+        font-size: 12.5px;
+        text-align: center;
+        border-radius: 8px;
+        padding: 6px 10px;
+        margin: 6px 0 10px;
+        max-width: 90%;
+      }
+      .dia {
+        align-self: center;
+        background: #fff;
+        color: var(--cinza);
+        font-size: 12px;
+        border-radius: 8px;
+        padding: 4px 10px;
+        margin-bottom: 6px;
+        box-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.13);
+      }
+      .linha {
+        display: flex;
+        flex-direction: column;
+        max-width: 82%;
+        margin-top: 2px;
+      }
+      .linha.cliente {
+        align-self: flex-end;
+        align-items: flex-end;
+      }
+      .linha.vic {
+        align-self: flex-start;
+        align-items: stretch;
+      }
+      .balao {
+        position: relative;
+        padding: 6px 8px 8px 9px;
+        border-radius: 8px;
+        font-size: 14.2px;
+        line-height: 1.38;
+        box-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.13);
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .cliente .balao {
+        background: var(--balao-cliente);
+        border-top-right-radius: 0;
+      }
+      .vic .balao {
+        background: var(--balao-vic);
+        border-top-left-radius: 0;
+      }
+      .balao a {
+        color: var(--link);
+      }
+      .hora {
+        float: right;
+        font-size: 11px;
+        color: var(--cinza);
+        margin: 8px 0 -4px 10px;
+        white-space: nowrap;
+      }
+      .tique {
+        color: #53bdeb;
+        margin-left: 3px;
+      }
+      .botoes {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-top: 2px;
+      }
+      .botoes button {
+        background: var(--balao-vic);
+        color: var(--link);
+        border: 0;
+        border-radius: 8px;
+        padding: 9px;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 500;
+        box-shadow: 0 1px 0.5px rgba(0, 0, 0, 0.13);
+        cursor: pointer;
+      }
+      .botoes button:hover:not(:disabled) {
+        background: #f5f6f6;
+      }
+      .botoes button:disabled {
+        color: var(--cinza);
+        cursor: default;
+      }
+      .digitando .balao {
+        display: flex;
+        gap: 4px;
+        padding: 12px 14px;
+      }
+      .digitando span {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #8696a0;
+        animation: pulo 1.2s infinite ease-in-out;
+      }
+      .digitando span:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      .digitando span:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      @keyframes pulo {
+        0%,
+        60%,
+        100% {
+          transform: translateY(0);
+          opacity: 0.5;
+        }
+        30% {
+          transform: translateY(-4px);
+          opacity: 1;
+        }
+      }
+      footer {
+        display: flex;
+        gap: 8px;
+        align-items: flex-end;
+        padding: 8px 10px;
+        background: #f0f2f5;
+        flex-shrink: 0;
+      }
+      textarea {
+        flex: 1;
+        resize: none;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font: inherit;
+        font-size: 15px;
+        line-height: 1.35;
+        max-height: 120px;
+        outline: none;
+      }
+      .enviar {
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        border: 0;
+        background: var(--verde);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+      .enviar:disabled {
+        background: #8696a0;
+        cursor: default;
+      }
+      .enviar svg {
+        width: 22px;
+        height: 22px;
+        fill: currentColor;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div class="avatar" aria-hidden="true">V</div>
+        <div class="titulo">
+          <h1>VIC · Kubica</h1>
+          <p id="status">online</p>
+        </div>
+        <button class="nova" id="nova" type="button">Nova conversa</button>
+      </header>
+      <main id="chat" aria-live="polite"></main>
+      <footer>
+        <textarea
+          id="texto"
+          rows="1"
+          maxlength="500"
+          placeholder="Mensagem"
+          aria-label="Mensagem"
+        ></textarea>
+        <button class="enviar" id="enviar" type="button" aria-label="Enviar">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3.4 20.4 20.85 12 3.4 3.6 3.39 10.1 15.85 12 3.39 13.9z"
+            />
+          </svg>
+        </button>
+      </footer>
+    </div>
+    <script>
+      (function () {
+        'use strict';
+        var CHAVE = 'vic-demo-conversa';
+        var token = new URLSearchParams(location.search).get('token') || '';
+        var chat = document.getElementById('chat');
+        var campo = document.getElementById('texto');
+        var botaoEnviar = document.getElementById('enviar');
+        var status = document.getElementById('status');
+        var ocupado = false;
+        var conversaId;
+        var historico;
+
+        function novoId() {
+          if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+          return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(
+            /[xy]/g,
+            function (c) {
+              var r = (Math.random() * 16) | 0;
+              return (c === 'x' ? r : (r & 3) | 8).toString(16);
+            },
+          );
+        }
+
+        function hora(iso) {
+          var d = iso ? new Date(iso) : new Date();
+          return d.toLocaleTimeString('pt-BR', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+        }
+
+        function escapar(t) {
+          return t
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        }
+
+        /* Formatação do WhatsApp: *negrito*, _itálico_, links e quebras de linha. */
+        function formatar(t) {
+          return escapar(t)
+            .replace(
+              /(https?:\/\/[^\s<]+)/g,
+              '<a href="$1" target="_blank" rel="noopener">$1</a>',
+            )
+            .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
+            .replace(/(^|\s)_([^_\n]+)_(?=\s|$)/g, '$1<em>$2</em>')
+            .replace(/\n/g, '<br>');
+        }
+
+        function rolar() {
+          chat.scrollTop = chat.scrollHeight;
+        }
+
+        function salvar() {
+          try {
+            localStorage.setItem(
+              CHAVE,
+              JSON.stringify({ conversaId: conversaId, historico: historico }),
+            );
+          } catch (e) {
+            /* sem localStorage: segue sem guardar */
+          }
+        }
+
+        function desenhar(m, indice) {
+          var linha = document.createElement('div');
+          linha.className = 'linha ' + m.de;
+          var balao = document.createElement('div');
+          balao.className = 'balao';
+          balao.innerHTML =
+            formatar(m.texto) +
+            '<span class="hora">' +
+            hora(m.em) +
+            (m.de === 'cliente' ? '<span class="tique">✓✓</span>' : '') +
+            '</span>';
+          linha.appendChild(balao);
+          if (m.botoes && m.botoes.length) {
+            var caixa = document.createElement('div');
+            caixa.className = 'botoes';
+            m.botoes.forEach(function (b) {
+              var botao = document.createElement('button');
+              botao.type = 'button';
+              botao.textContent = b.titulo;
+              botao.disabled = Boolean(m.usado);
+              botao.addEventListener('click', function () {
+                historico[indice].usado = true;
+                salvar();
+                Array.prototype.forEach.call(caixa.children, function (x) {
+                  x.disabled = true;
+                });
+                enviar({ texto: b.titulo, botaoId: b.id });
+              });
+              caixa.appendChild(botao);
+            });
+            linha.appendChild(caixa);
+          }
+          chat.appendChild(linha);
+        }
+
+        function acrescentar(m) {
+          historico.push(m);
+          salvar();
+          desenhar(m, historico.length - 1);
+          rolar();
+        }
+
+        function cabecalho() {
+          chat.innerHTML = '';
+          var aviso = document.createElement('div');
+          aviso.className = 'sistema';
+          aviso.textContent =
+            'Demonstração: esta página usa o mesmo atendimento do WhatsApp (roteador, VIC e eventos). Só o envio é diferente.';
+          chat.appendChild(aviso);
+          var dia = document.createElement('div');
+          dia.className = 'dia';
+          dia.textContent = 'HOJE';
+          chat.appendChild(dia);
+        }
+
+        function carregar() {
+          var salvo = null;
+          try {
+            salvo = JSON.parse(localStorage.getItem(CHAVE) || 'null');
+          } catch (e) {
+            salvo = null;
+          }
+          if (salvo && salvo.conversaId) {
+            conversaId = salvo.conversaId;
+            historico = salvo.historico || [];
+          } else {
+            conversaId = novoId();
+            historico = [];
+          }
+          cabecalho();
+          historico.forEach(desenhar);
+          rolar();
+          salvar();
+        }
+
+        var digitando = null;
+        function mostrarDigitando(sim) {
+          status.textContent = sim ? 'digitando…' : 'online';
+          if (sim && !digitando) {
+            digitando = document.createElement('div');
+            digitando.className = 'linha vic digitando';
+            digitando.innerHTML =
+              '<div class="balao"><span></span><span></span><span></span></div>';
+            chat.appendChild(digitando);
+            rolar();
+          } else if (!sim && digitando) {
+            digitando.remove();
+            digitando = null;
+          }
+        }
+
+        function chamar(metodo, caminho, corpo) {
+          var cabecalhos = { 'Content-Type': 'application/json' };
+          if (token) cabecalhos['x-demo-token'] = token;
+          return fetch(caminho, {
+            method: metodo,
+            headers: cabecalhos,
+            body: corpo ? JSON.stringify(corpo) : undefined,
+          }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.json();
+          });
+        }
+
+        function receber(mensagens) {
+          (mensagens || []).forEach(function (m) {
+            acrescentar({
+              de: 'vic',
+              texto: m.texto,
+              botoes: m.botoes || [],
+              em: m.em,
+            });
+          });
+        }
+
+        function enviar(o) {
+          if (ocupado) return;
+          var texto = (o.texto || '').trim();
+          if (!texto) return;
+          ocupado = true;
+          botaoEnviar.disabled = true;
+          acrescentar({
+            de: 'cliente',
+            texto: texto,
+            em: new Date().toISOString(),
+          });
+          mostrarDigitando(true);
+          var corpo = { conversaId: conversaId };
+          if (o.botaoId) corpo.botaoId = o.botaoId;
+          else corpo.texto = texto;
+          var id = conversaId;
+          chamar('POST', '/demo/mensagem', corpo)
+            .then(function (r) {
+              if (id === conversaId) receber(r.mensagens);
+            })
+            .catch(function () {
+              if (id === conversaId)
+                acrescentar({
+                  de: 'vic',
+                  texto:
+                    'Não consegui falar com a VIC agora. Confira se o gateway e a VIC estão no ar.',
+                  em: new Date().toISOString(),
+                });
+            })
+            .then(function () {
+              mostrarDigitando(false);
+              ocupado = false;
+              botaoEnviar.disabled = false;
+              campo.focus();
+            });
+        }
+
+        /* Avisos que chegam depois (ex.: "Pagamento recebido!"). */
+        function buscarNovas() {
+          if (ocupado || document.hidden) return;
+          var id = conversaId;
+          chamar('GET', '/demo/novas?conversaId=' + encodeURIComponent(id))
+            .then(function (r) {
+              if (id === conversaId) receber(r.mensagens);
+            })
+            .catch(function () {
+              /* tenta de novo no próximo ciclo */
+            });
+        }
+
+        function mandarDoCampo() {
+          var t = campo.value;
+          campo.value = '';
+          ajustarAltura();
+          enviar({ texto: t });
+        }
+
+        function ajustarAltura() {
+          campo.style.height = 'auto';
+          campo.style.height = Math.min(campo.scrollHeight, 120) + 'px';
+        }
+
+        botaoEnviar.addEventListener('click', mandarDoCampo);
+        campo.addEventListener('input', ajustarAltura);
+        campo.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            mandarDoCampo();
+          }
+        });
+        document.getElementById('nova').addEventListener('click', function () {
+          conversaId = novoId();
+          historico = [];
+          salvar();
+          cabecalho();
+          mostrarDigitando(false);
+          campo.focus();
+        });
+
+        carregar();
+        setInterval(buscarNovas, 4000);
+        campo.focus();
+      })();
+    </script>
+  </body>
+</html>

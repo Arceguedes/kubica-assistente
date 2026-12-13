@@ -1,10 +1,14 @@
 import { Module } from '@nestjs/common';
+import { DemoEnvio } from '../demo/demo.envio.js';
 import { AtendimentoService } from './atendimento.service.js';
 import { AvisoController } from './aviso.controller.js';
 import { FETCH, GraphApi } from './graph-api.js';
 import { VicCliente } from './vic.cliente.js';
 
-/** Envio pela Graph API, encaminhamento para a VIC e avisos da VIC. */
+/**
+ * Atendimento dos canais do gateway (WhatsApp e demo), com um envio por
+ * canal: Graph API ou a caixa da página /demo. Também os avisos da VIC.
+ */
 @Module({
   controllers: [AvisoController],
   providers: [
@@ -14,8 +18,9 @@ import { VicCliente } from './vic.cliente.js';
     },
     GraphApi,
     VicCliente,
+    DemoEnvio,
     AtendimentoService,
   ],
-  exports: [AtendimentoService],
+  exports: [AtendimentoService, DemoEnvio],
 })
 export class WhatsappModule {}

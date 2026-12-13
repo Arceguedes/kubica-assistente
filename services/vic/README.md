@@ -61,7 +61,7 @@ A regra fica em `disponivel()` (`src/catalogo/catalogo.ts`) e vale para a busca,
 
 ## WhatsApp
 
-O gateway (`gateway/`, porta 3000) é o único que fala com a Meta; a VIC não conhece a Graph API.
+O gateway (`gateway/`, porta 3000) é o único que fala com a Meta; a VIC não conhece a Graph API. A VIC recebe os canais do gateway em `/canais/{whatsapp|demo}/mensagem` e `/botao`, com `{ contato, ... }` (wa_id no WhatsApp, id da conversa na demo).
 
 ```
 Meta ──webhook──▶ gateway /webhook/whatsapp ──▶ VIC /canais/whatsapp/mensagem
@@ -73,7 +73,7 @@ cliente ◀── Graph API POST /{versão}/{phone-number-id}/messages (texto ou
 1. **Mensagem:** o gateway responde 200 na hora, marca a mensagem como lida e põe na fila daquele wa_id (uma por vez, na ordem). Id repetido (a Meta reenvia) é ignorado.
 2. **Resposta:** texto vira `type: text` (acima de 4096 caracteres, em partes). O resumo do pedido vem com o botão "Gerar link" (`type: interactive`, `button`; até 3 botões, título até 20 caracteres, id até 256).
 3. **Clique em "Gerar link":** o id do botão é `gerar_link:<pedidoId>`; a VIC (`/canais/whatsapp/botao`) só gera o link se o pedido for da conversa desse mesmo wa_id.
-4. **Pago:** a VIC chama o gateway (`POST /canais/whatsapp/enviar`, com `x-canal-token`), que manda "Pagamento recebido!…" à cliente. Essa rota do gateway exige `CANAL_TOKEN` sempre, porque o gateway fica exposto pelo túnel. Vale a janela de 24 h do WhatsApp: mensagem livre só até 24 h depois da última mensagem da cliente; fora dela, a Graph API recusa (precisaria de template) e o erro fica no log do gateway.
+4. **Pago:** a VIC chama o gateway (`POST /canais/{canal}/enviar`, com `x-canal-token`), que manda "Pagamento recebido!…" à cliente. Essa rota do gateway exige `CANAL_TOKEN` sempre, porque o gateway fica exposto pelo túnel. Vale a janela de 24 h do WhatsApp: mensagem livre só até 24 h depois da última mensagem da cliente; fora dela, a Graph API recusa (precisaria de template) e o erro fica no log do gateway.
 5. **Sem resposta da VIC** (fora do ar, erro): a cliente recebe a `FRASE_EQUIPE`. Mensagem sem texto (áudio, figurinha): "Por enquanto eu só consigo ler mensagens de texto."
 6. **Log:** wa_id mascarado (`5585*******34`) e só o tamanho do texto da cliente.
 
@@ -86,7 +86,19 @@ cliente ◀── Graph API POST /{versão}/{phone-number-id}/messages (texto ou
 | `WHATSAPP_VERIFY_TOKEN` | gateway | Você inventa; o mesmo valor vai em WhatsApp > Configuração > Webhook > verificar token |
 | `WHATSAPP_API_VERSION` | gateway e scripts | Versão da Graph API (padrão `v23.0`) |
 | `CANAL_TOKEN` | gateway e VIC | Não é da Meta: gere com `openssl rand -hex 24` |
+| `DEMO_TOKEN` | gateway | Não é da Meta: senha da página `/demo` (vazio = só na própria máquina) |
 | `VIC_URL`, `GATEWAY_URL` | gateway, VIC | Só se não forem `http://127.0.0.1:3001` e `http://127.0.0.1:3000` |
+
+### Chat de demonstração (`GET /demo`)
+
+O número de teste da Meta (+1 555) não consegue mandar mensagem para números +55 (erro 130497, restrição entre países). Para a demo, o gateway tem uma página que imita o WhatsApp: balões, horário, "digitando…", campo de texto, botões clicáveis e "Nova conversa" (gera outro id de conversa).
+
+- **Mesmo caminho:** a página chama `POST /demo/mensagem`, que entra no mesmo `AtendimentoService` do webhook (fila por contato, VIC, roteador, eventos), no canal `demo`. A única diferença é o envio: em vez da Graph API (`GraphApi`), a resposta vai para a caixa da página (`DemoEnvio`). As duas implementam a porta `Envio` (`gateway/src/whatsapp/envio.ts`).
+- **Botões:** "Gerar link" vira um botão que manda o `botaoId` pelo mesmo caminho e chega à mesma confirmação da VIC (`/canais/demo/botao` → `PagamentosService.gerarLink`).
+- **Avisos depois:** o aviso de pago entra na caixa pela mesma rota `POST /canais/demo/enviar`, e a página busca em `GET /demo/novas` a cada 4 s.
+- **Acesso:** a página gasta crédito da IA. Sem `DEMO_TOKEN`, só abre na própria máquina (pedido com cabeçalho de proxy ou túnel é recusado). Com `DEMO_TOKEN`, abre de qualquer lugar com `/demo?token=<valor>`.
+- **Banco:** as conversas da demo ficam com `canal = 'demo'` (migração `006_canal_demo.sql`) e aparecem no painel como as do WhatsApp.
+- **Teste:** `test/demo.e2e-spec.ts` (VIC) sobe a VIC e o gateway compilado, manda "oi, queria comprar um presente" pela `/demo` e pelo webhook assinado, e confere que os eventos e as mensagens gravados são iguais.
 
 `META_TOKEN` e `META_PHONE_NUMBER_ID` (nomes antigos) ainda valem no gateway. O túnel e a troca da URL do webhook estão no [README da raiz](../../README.md#webhook-local). Os testes do gateway (`npm test` e `npm run test:e2e` em `gateway/`) simulam a Graph API e conferem o JSON exato enviado (texto, botão, lida e aviso).
 

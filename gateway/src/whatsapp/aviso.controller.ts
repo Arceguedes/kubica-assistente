@@ -5,6 +5,8 @@ import {
   Headers,
   HttpCode,
   Logger,
+  NotFoundException,
+  Param,
   Post,
   ServiceUnavailableException,
   UnauthorizedException,
@@ -12,25 +14,26 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { timingSafeEqual } from 'node:crypto';
 import { lerConfigWhatsapp } from './config-whatsapp.js';
-import { GraphApi, LIMITE_TEXTO } from './graph-api.js';
+import { AtendimentoService } from './atendimento.service.js';
+import { canalValido, CONTATO_POR_CANAL } from './envio.js';
+import { LIMITE_TEXTO } from './graph-api.js';
 import { mascararWaId } from './mascarar.js';
-
-const WA_ID = /^\d{8,20}$/;
 
 /**
  * Aviso que a VIC manda à cliente sem ela ter escrito (hoje, "pagamento
- * recebido"). Exige CANAL_TOKEN sempre: o gateway fica exposto pelo túnel,
+ * recebido"), pelo envio do canal: Graph API no WhatsApp, caixa da página
+ * na demo. Exige CANAL_TOKEN sempre: o gateway fica exposto pelo túnel,
  * então "chamada local" não prova nada aqui. Vale a janela de 24 h do
  * WhatsApp: fora dela, a Graph API recusa (precisaria de template).
  */
-@Controller('canais/whatsapp')
+@Controller('canais/:canal')
 export class AvisoController {
   private readonly logger = new Logger('AvisoWhatsApp');
   private readonly canalToken?: string;
 
   constructor(
     config: ConfigService,
-    private readonly graph: GraphApi,
+    private readonly atendimento: AtendimentoService,
   ) {
     this.canalToken = lerConfigWhatsapp(config).canalToken;
   }
@@ -38,8 +41,9 @@ export class AvisoController {
   @Post('enviar')
   @HttpCode(200)
   async enviar(
+    @Param('canal') canal: string,
     @Headers('x-canal-token') token: string | undefined,
-    @Body() corpo: { waId?: unknown; texto?: unknown },
+    @Body() corpo: { contato?: unknown; texto?: unknown },
   ): Promise<{ enviado: boolean }> {
     if (!this.canalToken) {
       throw new ServiceUnavailableException('CANAL_TOKEN não definido');
@@ -47,21 +51,24 @@ export class AvisoController {
     if (!tokenConfere(token, this.canalToken)) {
       throw new UnauthorizedException();
     }
-    const { waId, texto } = corpo ?? {};
+    if (!canalValido(canal)) throw new NotFoundException();
+    const { contato, texto } = corpo ?? {};
     if (
-      typeof waId !== 'string' ||
-      !WA_ID.test(waId) ||
+      typeof contato !== 'string' ||
+      !CONTATO_POR_CANAL[canal].test(contato) ||
       typeof texto !== 'string' ||
       !texto.trim() ||
       texto.length > LIMITE_TEXTO
     ) {
       throw new BadRequestException(
-        'waId (só dígitos) e texto são obrigatórios',
+        `contato (no formato do canal ${canal}) e texto são obrigatórios`,
       );
     }
-    const enviado = await this.graph.enviarTexto(waId, texto);
+    const enviado = await this.atendimento
+      .envioDo(canal)
+      .enviarTexto(contato, texto);
     this.logger.log(
-      `aviso para ${mascararWaId(waId)}: ${enviado ? 'enviado' : 'falhou'}`,
+      `aviso ${canal} para ${mascararWaId(contato)}: ${enviado ? 'enviado' : 'falhou'}`,
     );
     return { enviado };
   }

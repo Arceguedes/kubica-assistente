@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { lerConfigWhatsapp, type ConfigWhatsapp } from './config-whatsapp.js';
+import type { Botao, Envio } from './envio.js';
 import { mascararWaId } from './mascarar.js';
 
 /** Limites da Cloud API (documentação de mensagens, conferida em 2026-12-12). */
@@ -10,19 +11,16 @@ export const LIMITE_TITULO_BOTAO = 20;
 export const LIMITE_ID_BOTAO = 256;
 export const MAX_BOTOES = 3;
 
-export interface Botao {
-  id: string;
-  titulo: string;
-}
+export type { Botao } from './envio.js';
 
 export const FETCH = Symbol('FETCH');
 
 /**
- * Envio pela Graph API: POST /{versão}/{phone-number-id}/messages com
+ * Adaptador de envio do canal whatsapp. Envio pela Graph API: POST /{versão}/{phone-number-id}/messages com
  * Authorization: Bearer. Falha vira log (sem wa_id inteiro) e false.
  */
 @Injectable()
-export class GraphApi {
+export class GraphApi implements Envio {
   private readonly logger = new Logger('GraphApi');
   private readonly cfg: ConfigWhatsapp;
 

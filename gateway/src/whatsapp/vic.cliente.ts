@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { lerConfigWhatsapp, type ConfigWhatsapp } from './config-whatsapp.js';
-import { FETCH, type Botao } from './graph-api.js';
+import type { Botao, CanalGateway } from './envio.js';
+import { FETCH } from './graph-api.js';
 
 export interface RespostaVic {
   texto: string;
@@ -9,7 +10,7 @@ export interface RespostaVic {
 }
 
 /**
- * Chama a VIC (rotas /canais/whatsapp). Com CANAL_TOKEN, manda o cabeçalho
+ * Chama a VIC (rotas /canais/{whatsapp|demo}). Com CANAL_TOKEN, manda o cabeçalho
  * x-canal-token; sem ele, a VIC só aceita chamada da mesma máquina.
  */
 @Injectable()
@@ -23,16 +24,29 @@ export class VicCliente {
     this.cfg = lerConfigWhatsapp(config);
   }
 
-  mensagem(waId: string, mensagem: string): Promise<RespostaVic> {
-    return this.postar('mensagem', { waId, mensagem });
+  mensagem(
+    canal: CanalGateway,
+    contato: string,
+    mensagem: string,
+  ): Promise<RespostaVic> {
+    return this.postar(canal, 'mensagem', { contato, mensagem });
   }
 
-  botao(waId: string, botaoId: string): Promise<RespostaVic> {
-    return this.postar('botao', { waId, botaoId });
+  botao(
+    canal: CanalGateway,
+    contato: string,
+    botaoId: string,
+  ): Promise<RespostaVic> {
+    return this.postar(canal, 'botao', { contato, botaoId });
   }
 
-  private async postar(rota: string, corpo: object): Promise<RespostaVic> {
-    const r = await this.fetcher(`${this.cfg.vicUrl}/canais/whatsapp/${rota}`, {
+  private async postar(
+    canal: CanalGateway,
+    rota: string,
+    corpo: object,
+  ): Promise<RespostaVic> {
+    const url = `${this.cfg.vicUrl}/canais/${canal}/${rota}`;
+    const r = await this.fetcher(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

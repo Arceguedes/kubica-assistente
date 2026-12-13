@@ -2,7 +2,8 @@ import type { ConfigService } from '@nestjs/config';
 import { AvisoCliente } from './aviso-cliente.js';
 
 function montar(
-  conversa: { canal: 'api' | 'whatsapp'; contato: string | null } | undefined,
+  conversa:
+    { canal: 'api' | 'whatsapp' | 'demo'; contato: string | null } | undefined,
   valores: Record<string, string> = { CANAL_TOKEN: 'canal-teste' },
 ) {
   const config = {
@@ -37,7 +38,19 @@ describe('AvisoCliente', () => {
       'x-canal-token': 'canal-teste',
     });
     expect(JSON.parse(init.body as string)).toEqual({
-      waId: '5585999991234',
+      contato: '5585999991234',
+      texto: 'Pagamento recebido!',
+    });
+  });
+
+  it('demo: mesmo caminho, na rota do canal demo', async () => {
+    const id = '0b6f1c9e-3a51-4f7e-9d0a-2f6c1b7e8a90';
+    const { aviso, fetcher } = montar({ canal: 'demo', contato: id });
+    expect(await aviso.avisar('c1', 'Pagamento recebido!')).toBe(true);
+    const [url, init] = fetcher.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://127.0.0.1:3000/canais/demo/enviar');
+    expect(JSON.parse(init.body as string)).toEqual({
+      contato: id,
       texto: 'Pagamento recebido!',
     });
   });

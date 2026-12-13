@@ -312,10 +312,15 @@ describe('Chat (e2e)', () => {
         .set('x-canal-token', token)
         .send(corpo);
 
-    await canal('mensagem', { waId, mensagem: 'oi' }, 'errado').expect(401);
+    await canal('mensagem', { contato: waId, mensagem: 'oi' }, 'errado').expect(
+      401,
+    );
 
     modelo.roteiro(textoSimples('Oi! Que bom te ver.'));
-    const r1 = await canal('mensagem', { waId, mensagem: 'oi' }).expect(200);
+    const r1 = await canal('mensagem', {
+      contato: waId,
+      mensagem: 'oi',
+    }).expect(200);
     expect(r1.body).toEqual({
       texto: `${AVISO_LGPD}\n\nOi! Que bom te ver.`,
       botoes: [],
@@ -337,7 +342,7 @@ describe('Chat (e2e)', () => {
       textoSimples('Confere o resumo.'),
     );
     const r2 = await canal('mensagem', {
-      waId,
+      contato: waId,
       mensagem: 'quero 1 chaveiro pikachu amarelo',
     }).expect(200);
     expect(r2.body.texto).toContain('*Resumo do pedido*');
@@ -359,12 +364,15 @@ describe('Chat (e2e)', () => {
 
     // Outro número não gera link com o botão dela.
     const alheio = await canal('botao', {
-      waId: '5500999999999',
+      contato: '5500999999999',
       botaoId: botao.id,
     }).expect(200);
     expect(alheio.body.texto).toContain('Não achei esse pedido');
 
-    const r3 = await canal('botao', { waId, botaoId: botao.id }).expect(200);
+    const r3 = await canal('botao', {
+      contato: waId,
+      botaoId: botao.id,
+    }).expect(200);
     expect(r3.body.texto).toMatch(/^Pronto! Aqui está o link para pagar: http/);
     const { rows: ped } = await pool.query(
       'SELECT estado FROM pedidos WHERE id = $1',
@@ -389,7 +397,7 @@ describe('Chat (e2e)', () => {
     expect(url).toMatch(/\/canais\/whatsapp\/enviar$/);
     expect(init.headers).toMatchObject({ 'x-canal-token': 'canal-e2e' });
     expect(JSON.parse(init.body as string)).toEqual({
-      waId,
+      contato: waId,
       texto: 'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
     });
   });

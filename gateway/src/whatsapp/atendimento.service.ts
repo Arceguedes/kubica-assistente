@@ -1,15 +1,19 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { DemoEnvio } from '../demo/demo.envio.js';
+import type { CanalGateway, Envio } from './envio.js';
 import { GraphApi } from './graph-api.js';
 import { mascararWaId } from './mascarar.js';
 import { VicCliente } from './vic.cliente.js';
 
-/** O que interessa de uma mensagem recebida. */
+/** O que interessa de uma mensagem recebida, venha do WhatsApp ou da /demo. */
 export interface Recebida {
   id: string;
-  waId: string;
+  canal: CanalGateway;
+  /** wa_id no WhatsApp; id da conversa da página na demo. */
+  contato: string;
   tipo: string;
   texto?: string;
-  /** interactive.button_reply.id */
+  /** interactive.button_reply.id (ou o botão clicado na demo) */
   botaoId?: string;
 }
 
@@ -21,59 +25,71 @@ export const FRASE_SO_TEXTO =
 export const IDS_GUARDADOS = 5000;
 
 /**
- * Mensagem do WhatsApp → VIC → resposta pela Graph API. Mensagens do mesmo
- * wa_id são atendidas em fila (na ordem); ids repetidos são ignorados.
+ * Mensagem → VIC → resposta, igual para todos os canais do gateway. Só o
+ * envio muda (Graph API no WhatsApp, caixa de saída na demo). Mensagens do
+ * mesmo contato são atendidas em fila (na ordem); ids repetidos são ignorados.
  */
 @Injectable()
 export class AtendimentoService {
   private readonly logger = new Logger('Atendimento');
   private readonly vistos = new Set<string>();
   private readonly filas = new Map<string, Promise<void>>();
+  private readonly envios: Record<CanalGateway, Envio>;
 
   constructor(
-    private readonly graph: GraphApi,
+    graph: GraphApi,
     private readonly vic: VicCliente,
-  ) {}
+    demo: DemoEnvio,
+  ) {
+    this.envios = { whatsapp: graph, demo };
+  }
 
-  /** Põe na fila do wa_id. Devolve a promessa (os testes esperam por ela). */
+  envioDo(canal: CanalGateway): Envio {
+    return this.envios[canal];
+  }
+
+  /** Põe na fila do contato. Devolve a promessa (a demo e os testes esperam por ela). */
   receber(m: Recebida): Promise<void> {
-    if (this.vistos.has(m.id)) {
+    const chaveId = `${m.canal}:${m.id}`;
+    if (this.vistos.has(chaveId)) {
       this.logger.log(`mensagem repetida ignorada id=${m.id}`);
       return Promise.resolve();
     }
-    this.lembrar(m.id);
-    const anterior = this.filas.get(m.waId) ?? Promise.resolve();
+    this.lembrar(chaveId);
+    const chave = `${m.canal}:${m.contato}`;
+    const anterior = this.filas.get(chave) ?? Promise.resolve();
     const atual = anterior.then(() => this.atender(m));
-    this.filas.set(m.waId, atual);
+    this.filas.set(chave, atual);
     void atual.finally(() => {
-      if (this.filas.get(m.waId) === atual) this.filas.delete(m.waId);
+      if (this.filas.get(chave) === atual) this.filas.delete(chave);
     });
     return atual;
   }
 
   private async atender(m: Recebida): Promise<void> {
-    await this.graph.marcarLida(m.id);
+    const envio = this.envioDo(m.canal);
+    await envio.marcarLida(m.id);
     try {
       let resposta;
       if (m.botaoId) {
-        resposta = await this.vic.botao(m.waId, m.botaoId);
+        resposta = await this.vic.botao(m.canal, m.contato, m.botaoId);
       } else if (m.texto?.trim()) {
-        resposta = await this.vic.mensagem(m.waId, m.texto);
+        resposta = await this.vic.mensagem(m.canal, m.contato, m.texto);
       } else {
-        await this.graph.enviarTexto(m.waId, FRASE_SO_TEXTO);
+        await envio.enviarTexto(m.contato, FRASE_SO_TEXTO);
         return;
       }
       if (resposta.botoes.length > 0) {
-        await this.graph.enviarBotoes(m.waId, resposta.texto, resposta.botoes);
+        await envio.enviarBotoes(m.contato, resposta.texto, resposta.botoes);
       } else if (resposta.texto.trim()) {
-        await this.graph.enviarTexto(m.waId, resposta.texto);
+        await envio.enviarTexto(m.contato, resposta.texto);
       }
       // Texto vazio: conversa com a equipe (bot pausado), ninguém responde.
     } catch (err) {
       this.logger.error(
-        `falha ao atender ${mascararWaId(m.waId)}: ${err instanceof Error ? err.message : String(err)}`,
+        `falha ao atender ${m.canal} ${mascararWaId(m.contato)}: ${err instanceof Error ? err.message : String(err)}`,
       );
-      await this.graph.enviarTexto(m.waId, FRASE_FALHA);
+      await envio.enviarTexto(m.contato, FRASE_FALHA);
     }
   }
 

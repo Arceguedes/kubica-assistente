@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type pg from 'pg';
 import { PG_POOL } from '../database/database.module.js';
 
-export type Canal = 'api' | 'whatsapp';
+export type Canal = 'api' | 'whatsapp' | 'demo';
 export type EstadoConversa = 'bot' | 'aguardando_pessoa' | 'encerrada';
 
 export interface Conversa {

@@ -4,12 +4,12 @@ import { ConversasModule } from '../conversas/conversas.module.js';
 import { PagamentosModule } from '../pagamentos/pagamentos.module.js';
 import { PedidosModule } from '../pedidos/pedidos.module.js';
 import { CanalGuard } from './canal.guard.js';
-import { WhatsappController } from './whatsapp.controller.js';
+import { CanaisController } from './canais.controller.js';
 
-/** Canais de entrada além do POST /chat (hoje, o WhatsApp pelo gateway). */
+/** Canais de entrada além do POST /chat: WhatsApp e a página /demo, pelo gateway. */
 @Module({
   imports: [ChatModule, ConversasModule, PedidosModule, PagamentosModule],
-  controllers: [WhatsappController],
+  controllers: [CanaisController],
   providers: [CanalGuard],
 })
 export class CanaisModule {}

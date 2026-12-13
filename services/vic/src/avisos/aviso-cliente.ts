@@ -1,15 +1,21 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ConversasRepository } from '../conversas/conversas.repository.js';
+import {
+  ConversasRepository,
+  type Canal,
+} from '../conversas/conversas.repository.js';
+
+/** Canais que o gateway entrega (o canal api não tem para onde mandar). */
+const CANAIS_DO_GATEWAY: readonly Canal[] = ['whatsapp', 'demo'];
 
 export const FETCH_AVISO = Symbol('FETCH_AVISO');
 export const GATEWAY_URL_PADRAO = 'http://127.0.0.1:3000';
 
 /**
  * Mensagem que o código manda à cliente sem ela ter escrito (hoje, o aviso de
- * pago). No WhatsApp, vai pelo gateway (POST /canais/whatsapp/enviar, com
- * x-canal-token); no canal api, não há para onde mandar: a frase só fica
- * gravada na conversa. Falha vira log e false, nunca erro para quem chamou.
+ * pago). No WhatsApp e na página /demo, vai pelo gateway
+ * (POST /canais/{canal}/enviar, com x-canal-token); no canal api, não há
+ * para onde mandar: a frase só fica gravada na conversa. Falha vira log e false, nunca erro para quem chamou.
  */
 @Injectable()
 export class AvisoCliente {
@@ -34,7 +40,7 @@ export class AvisoCliente {
   async avisar(conversaId: string, texto: string): Promise<boolean> {
     try {
       const c = await this.conversas.canalEContato(conversaId);
-      if (c?.canal !== 'whatsapp' || !c.contato) return false;
+      if (!c?.contato || !CANAIS_DO_GATEWAY.includes(c.canal)) return false;
       if (!this.canalToken) {
         this.logger.warn(
           `aviso da conversa ${conversaId} não enviado: CANAL_TOKEN não definido`,
@@ -42,14 +48,14 @@ export class AvisoCliente {
         return false;
       }
       const r = await this.fetcher(
-        `${this.gatewayUrl}/canais/whatsapp/enviar`,
+        `${this.gatewayUrl}/canais/${c.canal}/enviar`,
         {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'x-canal-token': this.canalToken,
           },
-          body: JSON.stringify({ waId: c.contato, texto }),
+          body: JSON.stringify({ contato: c.contato, texto }),
           signal: AbortSignal.timeout(20_000),
         },
       );

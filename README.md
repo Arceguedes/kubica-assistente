@@ -23,6 +23,8 @@ npm run dev:vic               # http://localhost:3001
 
 O gateway recebe o webhook do WhatsApp em `/webhook/whatsapp` (GET para a verificação da Meta, POST para os eventos, com a assinatura `X-Hub-Signature-256` conferida), passa as mensagens para a VIC e responde pela Graph API. O fluxo completo e as variáveis estão na seção "WhatsApp" do [README da VIC](services/vic/README.md#whatsapp).
 
+Para demonstrar sem a Meta, abra http://localhost:3000/demo com o gateway e a VIC no ar: a página imita o WhatsApp e usa o mesmo atendimento (veja "Chat de demonstração" no README da VIC).
+
 Pré-requisitos: [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) instalado e, no `.env`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`, `WHATSAPP_API_VERSION` e `CANAL_TOKEN` preenchidos.
 
 Em três terminais, nesta ordem:

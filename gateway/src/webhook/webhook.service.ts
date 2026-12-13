@@ -58,7 +58,7 @@ export class WebhookService {
           const recebida = paraRecebida(mensagem);
           if (!recebida) continue;
           this.logger.log(
-            `mensagem wa_id=${mascararWaId(recebida.waId)} type=${recebida.tipo} id=${recebida.id} ` +
+            `mensagem wa_id=${mascararWaId(recebida.contato)} type=${recebida.tipo} id=${recebida.id} ` +
               (recebida.botaoId
                 ? 'botao'
                 : `tamanho=${recebida.texto?.length ?? 0}`),
@@ -97,5 +97,12 @@ export function paraRecebida(m: MensagemWhatsApp): Recebida | undefined {
     m.image?.caption ??
     m.video?.caption ??
     m.document?.caption;
-  return { id: m.id, waId: m.from, tipo: m.type ?? '?', texto, botaoId };
+  return {
+    id: m.id,
+    canal: 'whatsapp',
+    contato: m.from,
+    tipo: m.type ?? '?',
+    texto,
+    botaoId,
+  };
 }

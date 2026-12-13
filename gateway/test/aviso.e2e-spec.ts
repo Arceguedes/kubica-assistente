@@ -39,7 +39,7 @@ describe('Aviso da VIC pelo WhatsApp (e2e, Graph API simulada)', () => {
     const res = await request(app.getHttpServer())
       .post('/canais/whatsapp/enviar')
       .set('x-canal-token', CANAL_TOKEN)
-      .send({ waId: '5585999991234', texto: 'Pagamento recebido!' })
+      .send({ contato: '5585999991234', texto: 'Pagamento recebido!' })
       .expect(200);
 
     expect(res.body).toEqual({ enviado: true });
@@ -59,7 +59,7 @@ describe('Aviso da VIC pelo WhatsApp (e2e, Graph API simulada)', () => {
     await request(app.getHttpServer())
       .post('/canais/whatsapp/enviar')
       .set('x-canal-token', 'errado')
-      .send({ waId: '5585999991234', texto: 'oi' })
+      .send({ contato: '5585999991234', texto: 'oi' })
       .expect(401);
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -69,7 +69,7 @@ describe('Aviso da VIC pelo WhatsApp (e2e, Graph API simulada)', () => {
     await request(app.getHttpServer())
       .post('/canais/whatsapp/enviar')
       .set('x-canal-token', CANAL_TOKEN)
-      .send({ waId: '+55 85 9999', texto: 'oi' })
+      .send({ contato: '+55 85 9999', texto: 'oi' })
       .expect(400);
   });
 
@@ -77,7 +77,7 @@ describe('Aviso da VIC pelo WhatsApp (e2e, Graph API simulada)', () => {
     await subir('');
     await request(app.getHttpServer())
       .post('/canais/whatsapp/enviar')
-      .send({ waId: '5585999991234', texto: 'oi' })
+      .send({ contato: '5585999991234', texto: 'oi' })
       .expect(503);
     expect(fetcher).not.toHaveBeenCalled();
   });
