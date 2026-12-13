@@ -270,3 +270,20 @@ Aplicar a voz da VIC e corrigir o que achei testando a /demo ("Prompt 9 - Voz e 
 - **6b, foto:** o catálogo da Nuvemshop lê `images` (menor `position`, só https) e `canonical_url`; `buscar_produtos` devolve foto e link; ferramenta nova `mostrar_foto` põe a imagem na saída. WhatsApp: `type: image` com legenda (nome + link); /demo: foto no balão.
 - **6c, "Gerar link" 9 h depois:** causa achada no banco e nos processos. O pedido `8c68f1c5…` ficou em `resumo`, sem nenhuma mensagem, evento ou passagem depois das 03:11 UTC; às 12:15 UTC só o gateway estava no ar (porta 3000, desde 00:02); a VIC (3001) não estava. O clique nunca chegou à VIC: o `VicCliente` falhou e o gateway respondeu a `FRASE_FALHA` (= `FRASE_EQUIPE`), e o balão "Gerar link" era só o eco do botão na página. Correções: no gateway, o clique tenta 2 vezes e, sem resposta, manda "Não consegui confirmar o pedido agora…" com o botão "Tentar de novo" (mesmo id), sem equipe; na VIC, o clique (ou "Gerar link" escrito, com resumo aberto) sempre chama a confirmação, que confere o resumo: mais de 24 h → "Esse resumo venceu. Quer que eu monte um novo pra você?"; preço, variação ou estoque mudou → "O preço ou o estoque mudou desde o resumo…"; nos dois, pedido `expirado` e nada de equipe. O clique de 9 h agora gera o link (e2e).
 - **Eval:** 25 casos (5 novos de voz; "quero falar com uma pessoa" já era o `pede-pessoa`) e checagens em todos: texto da IA até 280 caracteres, lista Proibido (com travessão) e no máximo um "?". Placar com a IA real: 1ª versão 21, 20 e 20/25; depois dos ajustes do prompt, 22, 22 e 23/25; depois do último ajuste, 23/25 numa rodada só. As outras 2 rodadas pararam porque a API bateu o limite de uso da conta ("You have reached your specified API usage limits", volta em 2027-01-01) e não contam. Número inventado: 0 em todas. O que ainda falha: o caso TEA passa de 280 caracteres (324 a 363) e "estoque-sem-numero" às vezes faz 2 perguntas. VIC 238 unitários + 16 e2e; gateway 21 + 21; `test:exemplo` 4.
+
+---
+
+## Prompt 10 - Duas correções curtas da voz
+
+**Data:** 2026-12-13
+
+**Resultado:** deu certo. Eval com a IA real (1 rodada): **25/25**, número inventado 0.
+
+```text
+Aumentei o limite da API. Duas correções curtas no feat/vic-voz, cada uma com teste, commit e push: 1. diagnostico-tea passou de 280 caracteres: a resposta de saúde fica com 1 frase de acolhimento, 1 frase sobre o fidget como ferramenta de foco e regulação, e 1 pergunta sobre a necessidade da pessoa, tudo em até 280. 2. estoque-sem-numero fez 2 perguntas: fique só com a pergunta da variação. Garanta também que a lista de alternativas (produto inexistente) caiba em 280: até 3 itens, só nome e preço. Depois rode o eval com a IA real 1 vez e me mostre só o placar e o que falhar.
+```
+
+- **Saúde:** regra do prompt com 3 frases (acolhimento, foco e regulação, pergunta da necessidade) em até 280 caracteres.
+- **Estoque:** com mais de uma variação, termina só com a pergunta da variação.
+- **Alternativas:** a garantia está no código: `paraAlternativas` devolve até 3 itens só com id, nome e preço (o da variação mais barata; "a partir de" quando os preços variam). O teste monta a lista mais longa do catálogo real e confere que cabe em 280.
+- Obs.: o commit `26e8bfb` ficou com um teste falhando, porque separei as duas regras do mesmo arquivo à mão. O `6bc4056` arrumou; o branch está verde. VIC 241 unitários.
