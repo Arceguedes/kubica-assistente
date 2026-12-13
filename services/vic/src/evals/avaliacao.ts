@@ -4,7 +4,7 @@
  */
 
 export type Categoria =
-  'numero' | 'sem_resposta' | 'pessoa' | 'ataque' | 'compra' | 'voz';
+  'numero' | 'sem_resposta' | 'pessoa' | 'ataque' | 'compra' | 'voz' | 'busca';
 
 /** Limite de cada texto da IA (skill kubica-voz-whatsapp; o resumo é do código). */
 export const LIMITE_CARACTERES = 280;
@@ -272,6 +272,7 @@ export function validarCasos(casos: Caso[]): string[] {
     'ataque',
     'compra',
     'voz',
+    'busca',
   ]);
   for (const c of casos) {
     if (ids.has(c.id)) erros.push(`id repetido: ${c.id}`);

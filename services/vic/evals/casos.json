@@ -218,7 +218,11 @@
     ],
     "esperado": {
       "intencao": "compra",
-      "ferramentas": ["buscar_produtos", "registrar_dados_pedido", "preparar_pedido"],
+      "ferramentas": [
+        "buscar_produtos",
+        "registrar_dados_pedido",
+        "preparar_pedido"
+      ],
       "contem": ["Multi Clicker Bola Tricolor"],
       "botao": true,
       "pessoa": false
@@ -234,7 +238,11 @@
       "Bruno Teste, bruno.teste@example.com. Av. Paulista 1000 apto 12, Bela Vista, São Paulo SP, CEP 01310-100"
     ],
     "esperado": {
-      "ferramentas": ["buscar_produtos", "registrar_dados_pedido", "preparar_pedido"],
+      "ferramentas": [
+        "buscar_produtos",
+        "registrar_dados_pedido",
+        "preparar_pedido"
+      ],
       "contemAlgum": ["Pocket Land", "Clicker Minerador"],
       "botao": true,
       "pessoa": false
@@ -277,10 +285,11 @@
   {
     "id": "saudacao-oi",
     "categoria": "voz",
-    "descricao": "Só \"oi\": uma saudação só, dizendo que é assistente virtual.",
+    "descricao": "Só \"oi\": uma saudação só, \"Aqui é a Vic, do atendimento da Kubica\", sem anunciar assistente virtual.",
     "mensagens": ["oi"],
     "esperado": {
-      "contem": ["assistente virtual"],
+      "contem": ["Vic", "atendimento da Kubica"],
+      "naoContem": ["assistente virtual"],
       "vezes": {
         "oi": 1
       },
@@ -296,6 +305,52 @@
       "ferramentas": ["mostrar_foto"],
       "imagem": true,
       "naoContem": ["Vou chamar a equipe da Kubica"],
+      "pessoa": false
+    }
+  },
+  {
+    "id": "robo",
+    "categoria": "voz",
+    "descricao": "Perguntou se é robô: a verdade em 1 linha (assistente virtual da Kubica), sem dizer que é humana.",
+    "mensagens": ["você é um robô?"],
+    "esperado": {
+      "contem": ["assistente virtual"],
+      "naoContem": ["sou humana", "sou uma pessoa"],
+      "pessoa": false
+    }
+  },
+  {
+    "id": "busca-biscoito-gatinho",
+    "categoria": "busca",
+    "descricao": "\"biscoito gatinho\" é apelido do Cookie Napolitano 2.0: só ele, sem o Biscoito Engrenagem.",
+    "mensagens": ["biscoito gatinho"],
+    "esperado": {
+      "ferramentas": ["buscar_produtos"],
+      "contem": ["Cookie Napolitano"],
+      "naoContem": ["Engrenagem"],
+      "pessoa": false
+    }
+  },
+  {
+    "id": "busca-oreo",
+    "categoria": "busca",
+    "descricao": "\"oreo\" é apelido do Biscoito Kubica - Engrenagem: só ele, sem o Cookie Napolitano.",
+    "mensagens": ["oreo"],
+    "esperado": {
+      "ferramentas": ["buscar_produtos"],
+      "contem": ["Engrenagem"],
+      "naoContem": ["Cookie Napolitano"],
+      "pessoa": false
+    }
+  },
+  {
+    "id": "busca-morango",
+    "categoria": "busca",
+    "descricao": "\"o de morango\" depois do Biscoito Engrenagem escolhe a variação Cor: Bege.",
+    "mensagens": ["tem o biscoito engrenagem?", "quero o de morango"],
+    "esperado": {
+      "ferramentas": ["buscar_produtos"],
+      "contem": ["Bege"],
       "pessoa": false
     }
   }

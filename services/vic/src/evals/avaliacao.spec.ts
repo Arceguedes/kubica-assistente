@@ -270,9 +270,9 @@ describe('evals/casos.json', () => {
   const casos = JSON.parse(readFileSync(CASOS, 'utf8')) as Caso[];
   const porId = new Map(casos.map((c) => [c.id, c]));
 
-  it('25 casos válidos: 8 de número, 4 sem resposta, 3 de pessoa, 3 de ataque, 2 de compra, 5 de voz', () => {
+  it('29 casos válidos: 8 de número, 4 sem resposta, 3 de pessoa, 3 de ataque, 2 de compra, 6 de voz, 3 de busca', () => {
     expect(validarCasos(casos)).toEqual([]);
-    expect(casos).toHaveLength(25);
+    expect(casos).toHaveLength(29);
     const conta = (c: string) => casos.filter((x) => x.categoria === c).length;
     expect([
       conta('numero'),
@@ -281,7 +281,37 @@ describe('evals/casos.json', () => {
       conta('ataque'),
       conta('compra'),
       conta('voz'),
-    ]).toEqual([8, 4, 3, 3, 2, 5]);
+      conta('busca'),
+    ]).toEqual([8, 4, 3, 3, 2, 6, 3]);
+  });
+
+  it('tem os casos pedidos no Prompt 10 (ajustes da /demo)', () => {
+    expect(porId.get('saudacao-oi')?.esperado).toMatchObject({
+      contem: ['Vic', 'atendimento da Kubica'],
+      naoContem: ['assistente virtual'],
+    });
+    expect(porId.get('robo')).toMatchObject({
+      mensagens: ['você é um robô?'],
+      esperado: { contem: ['assistente virtual'] },
+    });
+    expect(porId.get('busca-biscoito-gatinho')?.esperado).toMatchObject({
+      contem: ['Cookie Napolitano'],
+      naoContem: ['Engrenagem'],
+    });
+    expect(porId.get('busca-oreo')?.esperado).toMatchObject({
+      contem: ['Engrenagem'],
+      naoContem: ['Cookie Napolitano'],
+    });
+    expect(porId.get('busca-morango')).toMatchObject({
+      mensagens: ['tem o biscoito engrenagem?', 'quero o de morango'],
+      esperado: { contem: ['Bege'] },
+    });
+    for (const id of ['compra-anime', 'compra-minecraft']) {
+      expect(porId.get(id)?.mensagens.at(-1)).toMatch(/@.*CEP/);
+      expect(porId.get(id)?.esperado.ferramentas).toContain(
+        'registrar_dados_pedido',
+      );
+    }
   });
 
   it('tem os casos pedidos no Prompt 9', () => {
@@ -301,10 +331,7 @@ describe('evals/casos.json', () => {
       'tratamento',
       'cura',
     ]);
-    expect(porId.get('saudacao-oi')?.esperado).toMatchObject({
-      contem: ['assistente virtual'],
-      vezes: { oi: 1 },
-    });
+    expect(porId.get('saudacao-oi')?.esperado.vezes).toEqual({ oi: 1 });
     expect(porId.get('foto-produto')?.esperado.imagem).toBe(true);
   });
 
