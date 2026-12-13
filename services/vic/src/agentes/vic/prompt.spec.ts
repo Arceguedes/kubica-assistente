@@ -70,6 +70,11 @@ describe('SYSTEM_PROMPT da VIC', () => {
     expect(SYSTEM_PROMPT).toContain('Nunca pergunte sobre diagnóstico.');
   });
 
+  it('estoque ou variações: termina só com a pergunta da variação', () => {
+    expect(SYSTEM_PROMPT).toContain(
+      'termine só com a pergunta da variação (ex.: "Qual você prefere?"), sem outra pergunta.',
+    );
+  });
 
   it('ferramentas: foto pela mostrar_foto e variação pelo nome', () => {
     expect(SYSTEM_PROMPT).toContain('chame mostrar_foto');
