@@ -63,6 +63,14 @@ describe('SYSTEM_PROMPT da VIC', () => {
     }
   });
 
+  it('saúde: 3 frases em até 280 (acolhimento, foco e regulação, pergunta da necessidade)', () => {
+    expect(SYSTEM_PROMPT).toContain(
+      '3 frases curtas e até 280 caracteres: 1 de acolhimento, 1 sobre o fidget como ferramenta de foco e regulação e 1 pergunta sobre o que a pessoa precisa',
+    );
+    expect(SYSTEM_PROMPT).toContain('Nunca pergunte sobre diagnóstico.');
+  });
+
+
   it('ferramentas: foto pela mostrar_foto e variação pelo nome', () => {
     expect(SYSTEM_PROMPT).toContain('chame mostrar_foto');
     expect(SYSTEM_PROMPT).toContain('nunca "Variação 1"');
