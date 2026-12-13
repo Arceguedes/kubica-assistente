@@ -35,10 +35,12 @@ export class LimpezaService {
       await client.query('BEGIN');
       const antigas = `SELECT id FROM conversas
         WHERE ultima_mensagem_em < clock_timestamp() - make_interval(days => $1)`;
-      // Pedidos ficam (valores e datas para o painel); só o contato sai.
+      // Pedidos ficam (valores e datas para o painel); só contato e endereço
+      // saem. dados_pedido cai junto com a conversa (ON DELETE CASCADE).
       await client.query(
         `UPDATE pedidos
-            SET contato_nome = NULL, contato_sobrenome = NULL, contato_email = NULL
+            SET contato_nome = NULL, contato_sobrenome = NULL, contato_email = NULL,
+                entrega = NULL
           WHERE conversa_id IN (${antigas})`,
         [dias],
       );

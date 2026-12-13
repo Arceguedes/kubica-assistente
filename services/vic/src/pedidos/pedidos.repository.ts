@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type pg from 'pg';
 import { PG_POOL } from '../database/database.module.js';
+import type { Endereco } from './dados-pedido.js';
 
 export type EstadoPedido =
   'resumo' | 'link_gerado' | 'pago' | 'cancelado' | 'expirado';
@@ -27,6 +28,9 @@ export interface Pedido {
   estado: EstadoPedido;
   uf: string;
   contato: Contato | null;
+  /** Endereço de entrega; null na retirada (ou depois da limpeza de 90 dias). */
+  entrega: Endereco | null;
+  retirada: boolean;
   subtotalCentavos: number;
   freteCentavos: number;
   freteACombinar: boolean;
@@ -45,6 +49,8 @@ interface LinhaPedido {
   contato_nome: string | null;
   contato_sobrenome: string | null;
   contato_email: string | null;
+  entrega: Endereco | null;
+  retirada: boolean;
   subtotal_centavos: number;
   frete_centavos: number;
   frete_a_combinar: boolean;
@@ -71,8 +77,8 @@ export class PedidosRepository {
       await client.query(
         `INSERT INTO pedidos (id, conversa_id, agente, estado, uf, contato_nome,
            contato_sobrenome, contato_email, subtotal_centavos, frete_centavos,
-           frete_a_combinar, total_centavos)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+           frete_a_combinar, total_centavos, entrega, retirada)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
         [
           pedido.id,
           pedido.conversaId,
@@ -86,6 +92,8 @@ export class PedidosRepository {
           pedido.freteCentavos,
           pedido.freteACombinar,
           pedido.totalCentavos,
+          pedido.entrega ? JSON.stringify(pedido.entrega) : null,
+          pedido.retirada,
         ],
       );
       for (const item of pedido.itens) {
@@ -163,6 +171,8 @@ function paraPedido(l: LinhaPedido, itens: ItemPedido[]): Pedido {
             email: l.contato_email,
           }
         : null,
+    entrega: l.entrega ?? null,
+    retirada: Boolean(l.retirada),
     subtotalCentavos: l.subtotal_centavos,
     freteCentavos: l.frete_centavos,
     freteACombinar: l.frete_a_combinar,

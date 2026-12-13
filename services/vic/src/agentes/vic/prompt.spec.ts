@@ -64,11 +64,9 @@ describe('SYSTEM_PROMPT da VIC', () => {
     );
   });
 
-  it('exceções: apresentação pelo código; e-mail só ao fechar; nunca CPF', () => {
+  it('exceções: apresentação pelo código; nunca CPF', () => {
     expect(SYSTEM_PROMPT).toContain('Não cumprimente nem se apresente de novo');
-    expect(SYSTEM_PROMPT).toContain(
-      'Nunca peça CPF. O e-mail você pede uma vez só, na hora de fechar o pedido.',
-    );
+    expect(SYSTEM_PROMPT).toContain('Nunca peça CPF.');
     expect(SYSTEM_PROMPT).not.toContain('Não peça CPF nem e-mail');
   });
 
@@ -77,6 +75,15 @@ describe('SYSTEM_PROMPT da VIC', () => {
       'Você não vê fotos: nunca descreva o que aparece numa foto.',
     );
     expect(SYSTEM_PROMPT).toContain('Nunca se corrija na mesma mensagem');
+  });
+
+  it('dados do pedido numa mensagem só, sem estado separado', () => {
+    expect(SYSTEM_PROMPT).toContain(
+      'Pra fechar, me passa seu nome completo e e-mail? E o endereço com CEP, se não for retirar.',
+    );
+    expect(SYSTEM_PROMPT).toContain('Não pergunte o estado separado');
+    expect(SYSTEM_PROMPT).toContain('registrar_dados_pedido');
+    expect(SYSTEM_PROMPT).not.toContain('um por mensagem');
   });
 
   it('lista de proibidas e travessão', () => {

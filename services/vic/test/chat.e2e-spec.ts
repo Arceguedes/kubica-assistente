@@ -260,6 +260,17 @@ describe('Chat (e2e)', () => {
   it('compra: preparar_pedido grava pedido e itens e manda resumo + botão', async () => {
     const conversaId = nova();
     modelo.roteiro(
+      chamada('t0', 'registrar_dados_pedido', {
+        nome: 'Ana',
+        sobrenome: 'Souza',
+        email: 'ana@exemplo.com',
+        cep: '60160-230',
+        rua: 'Rua das Flores',
+        numero: '120',
+        bairro: 'Centro',
+        cidade: 'Cidade',
+        uf: 'PE',
+      }),
       chamada('t1', 'preparar_pedido', {
         itens: [
           {
@@ -268,9 +279,6 @@ describe('Chat (e2e)', () => {
             quantidade: 2,
           },
         ],
-        nome_completo: 'Ana Souza',
-        email: 'ana@exemplo.com',
-        uf: 'PE',
       }),
       textoSimples('Confere o resumo, por favor.'),
     );
@@ -279,7 +287,7 @@ describe('Chat (e2e)', () => {
 
     const { rows } = await pool.query(
       `SELECT id, estado, uf, subtotal_centavos, frete_centavos, frete_a_combinar,
-              total_centavos, contato_email
+              total_centavos, contato_email, entrega, retirada
          FROM pedidos WHERE conversa_id = $1`,
       [conversaId],
     );
@@ -292,8 +300,22 @@ describe('Chat (e2e)', () => {
       frete_a_combinar: true,
       total_centavos: 3980,
       contato_email: 'ana@exemplo.com',
+      retirada: false,
+      entrega: { cep: '60160230', rua: 'Rua das Flores', uf: 'PE' },
     });
     expect(r.text).toContain('*Total: R$ 39,80 + frete a combinar*');
+    expect(r.text).toContain(
+      'Entrega: Rua das Flores, 120, Centro, Cidade/PE, CEP 60160-230',
+    );
+    // Os dados ficam guardados por conversa.
+    const { rows: dados } = await pool.query(
+      'SELECT dados FROM dados_pedido WHERE conversa_id = $1',
+      [conversaId],
+    );
+    expect(dados[0].dados).toMatchObject({
+      email: 'ana@exemplo.com',
+      uf: 'PE',
+    });
     expect(r.text).toContain(
       `[Gerar link] POST /pedidos/${rows[0].id}/confirmar`,
     );
@@ -337,6 +359,17 @@ describe('Chat (e2e)', () => {
     );
 
     modelo.roteiro(
+      chamada('t0', 'registrar_dados_pedido', {
+        nome: 'Ana',
+        sobrenome: 'Souza',
+        email: 'ana@exemplo.com',
+        cep: '60160-230',
+        rua: 'Rua das Flores',
+        numero: '120',
+        bairro: 'Centro',
+        cidade: 'Cidade',
+        uf: 'CE',
+      }),
       chamada('t1', 'preparar_pedido', {
         itens: [
           {
@@ -345,9 +378,6 @@ describe('Chat (e2e)', () => {
             quantidade: 1,
           },
         ],
-        nome_completo: 'Ana Souza',
-        email: 'ana@exemplo.com',
-        uf: 'CE',
       }),
       textoSimples('Confere o resumo.'),
     );
@@ -421,6 +451,17 @@ describe('Chat (e2e)', () => {
         .send(corpo);
     const resumo = async () => {
       modelo.roteiro(
+        chamada('t0', 'registrar_dados_pedido', {
+          nome: 'Ana',
+          sobrenome: 'Souza',
+          email: 'ana@exemplo.com',
+          cep: '60160-230',
+          rua: 'Rua das Flores',
+          numero: '120',
+          bairro: 'Centro',
+          cidade: 'Cidade',
+          uf: 'CE',
+        }),
         chamada('t1', 'preparar_pedido', {
           itens: [
             {
@@ -429,9 +470,6 @@ describe('Chat (e2e)', () => {
               quantidade: 1,
             },
           ],
-          nome_completo: 'Ana Souza',
-          email: 'ana@exemplo.com',
-          uf: 'CE',
         }),
         textoSimples('Confere o resumo.'),
       );
@@ -488,6 +526,17 @@ describe('Chat (e2e)', () => {
   it('Gerar link e pago (pagamento falso): link único, pedido pago, mensagens e eventos', async () => {
     const conversaId = nova();
     modelo.roteiro(
+      chamada('t0', 'registrar_dados_pedido', {
+        nome: 'Ana',
+        sobrenome: 'Souza',
+        email: 'ana@exemplo.com',
+        cep: '60160-230',
+        rua: 'Rua das Flores',
+        numero: '120',
+        bairro: 'Centro',
+        cidade: 'Cidade',
+        uf: 'CE',
+      }),
       chamada('t1', 'preparar_pedido', {
         itens: [
           {
@@ -496,9 +545,6 @@ describe('Chat (e2e)', () => {
             quantidade: 1,
           },
         ],
-        nome_completo: 'Ana Souza',
-        email: 'ana@exemplo.com',
-        uf: 'CE',
       }),
       textoSimples('Confere o resumo, por favor.'),
     );

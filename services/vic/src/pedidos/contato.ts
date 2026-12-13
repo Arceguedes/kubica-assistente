@@ -17,10 +17,50 @@ export function validarNome(valor: unknown): string | undefined {
   return NOME.test(nome) ? nome : undefined;
 }
 
+/** Nome de cada estado (o rascunho da Nuvemshop usa o nome em province). */
+export const NOMES_UF: Record<string, string> = {
+  AC: 'Acre',
+  AL: 'Alagoas',
+  AP: 'Amapá',
+  AM: 'Amazonas',
+  BA: 'Bahia',
+  CE: 'Ceará',
+  DF: 'Distrito Federal',
+  ES: 'Espírito Santo',
+  GO: 'Goiás',
+  MA: 'Maranhão',
+  MT: 'Mato Grosso',
+  MS: 'Mato Grosso do Sul',
+  MG: 'Minas Gerais',
+  PA: 'Pará',
+  PB: 'Paraíba',
+  PR: 'Paraná',
+  PE: 'Pernambuco',
+  PI: 'Piauí',
+  RJ: 'Rio de Janeiro',
+  RN: 'Rio Grande do Norte',
+  RS: 'Rio Grande do Sul',
+  RO: 'Rondônia',
+  RR: 'Roraima',
+  SC: 'Santa Catarina',
+  SP: 'São Paulo',
+  SE: 'Sergipe',
+  TO: 'Tocantins',
+};
+
+const sem = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+/** Sigla do estado ("ce", "CE" ou "Ceará" → "CE"), ou undefined. */
 export function validarUf(valor: unknown): string | undefined {
   if (typeof valor !== 'string') return undefined;
   const uf = valor.trim().toUpperCase();
-  return (UFS as readonly string[]).includes(uf) ? uf : undefined;
+  if ((UFS as readonly string[]).includes(uf)) return uf;
+  const nome = sem(valor.trim());
+  return Object.keys(NOMES_UF).find((s) => sem(NOMES_UF[s]) === nome);
 }
 
 /**

@@ -295,6 +295,12 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
     };
 
     modelo.roteiro(
+      chamada('t0', 'registrar_dados_pedido', {
+        nome: 'Ana',
+        sobrenome: 'Teste',
+        email: 'ana.teste@example.com',
+        retirada: true,
+      }),
       chamada('t1', 'preparar_pedido', {
         itens: [
           {
@@ -303,9 +309,6 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
             quantidade: 1,
           },
         ],
-        nome_completo: 'Ana Teste',
-        email: 'ana.teste@example.com',
-        uf: 'PE',
       }),
       textoSimples('Confere o resumo, por favor.'),
     );

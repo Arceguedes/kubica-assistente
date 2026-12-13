@@ -2,6 +2,8 @@ import {
   ClienteNuvemshop,
   type ConfigNuvemshop,
 } from '../../nuvemshop/cliente-nuvemshop.js';
+import { NOMES_UF } from '../../pedidos/contato.js';
+import type { Endereco } from '../../pedidos/dados-pedido.js';
 import type { Pedido } from '../../pedidos/pedidos.repository.js';
 import {
   ProvedorPagamento,
@@ -14,7 +16,12 @@ import {
  * - POST /draft_orders exige contact_name, contact_lastname, contact_email,
  *   payment_status e products[{variant_id (inteiro), quantity (inteiro > 0)}];
  *   contact_phone é opcional e não é mandado.
- * - shipping.cost é texto ("15.90"); frete a combinar vai com "0.00".
+ * - shipping.cost é texto ("15.90"); frete a combinar e retirada vão com "0.00".
+ * - shipping.shipping_address (opcional) tem address, number, floor,
+ *   locality, city, province e zipcode. A documentação lista os campos sem
+ *   exemplo; vai como objeto, province com o nome do estado e zipcode só com
+ *   os 8 dígitos. Não há campo de retirada no pedido: retirada vai sem
+ *   endereço.
  * - A resposta (201) traz id e checkout_url.
  * - POST /draft_orders/{id}/confirm converte o rascunho em pedido; a
  *   documentação não diz pré-condição, então o código só chama depois de pago.
@@ -61,7 +68,25 @@ export function corpoRascunho(pedido: Pedido): Record<string, unknown> {
       }
       return { variant_id: Number(i.refVariacao), quantity: i.quantidade };
     }),
-    shipping: { cost: decimal(pedido.freteCentavos) },
+    shipping: {
+      cost: decimal(pedido.freteCentavos),
+      ...(pedido.entrega
+        ? { shipping_address: enderecoNuvemshop(pedido.entrega) }
+        : {}),
+    },
+  };
+}
+
+/** Endereço no formato do shipping_address do rascunho. */
+export function enderecoNuvemshop(e: Endereco): Record<string, string> {
+  return {
+    address: e.rua,
+    number: e.numero,
+    floor: e.complemento ?? '',
+    locality: e.bairro,
+    city: e.cidade,
+    province: NOMES_UF[e.uf] ?? e.uf,
+    zipcode: e.cep,
   };
 }
 

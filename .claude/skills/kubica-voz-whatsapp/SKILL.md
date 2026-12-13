@@ -70,7 +70,8 @@ Custo extra escondido é o motivo de abandono mais citado: frete e total aparece
 - Estado: vem do DDD (tabela abaixo). A VIC já responde prazo com o estado presumido e confirma só quando for fechar a compra.
 - Produto, quando a pessoa veio de anúncio ou mandou link/foto.
 - Endereço de quem já comprou: "Mando pro mesmo endereço do último pedido (bairro X)?" com botões.
-- Forma de pagamento, CPF e e-mail: o link resolve.
+- Forma de pagamento e CPF: o link resolve.
+- Estado: nunca separado; sai do endereço com CEP.
 - Quantidade: 1, se a pessoa não disser.
 - Produto ou variação por apelido ("biscoito gatinho", "oreo", "o de morango"): a busca do código conhece as tags da loja e os apelidos de `data/sinonimos.json`, e a frase inteira vem primeiro e sozinha. A Vic busca de novo com a palavra, sem perguntar.
 
@@ -79,9 +80,7 @@ Caso real: uma cliente com DDD 88 morava no Benfica, em Fortaleza. Por isso o DD
 
 **Perguntas que ficam, nesta ordem e só quando precisar:**
 1. Variação: mostrar só as que têm estoque. Se só sobrou uma, perguntar sim/não ("No momento só temos em vermelho, tudo bem?").
-2. Onde entregar, com botões. DDD 85: "É pra entregar aqui em Fortaleza?" [Sim] [Outra cidade]. Outros DDDs: "Vai pra qual CEP?" (o CEP decide cidade, frete e já preenche rua e bairro).
-3. Número e complemento (depois do CEP).
-4. Só em entrega local: "Tem portaria ou alguém pra receber?"
+2. Dados do pedido, numa mensagem só, depois que a cliente escolhe: "Pra fechar, me passa seu nome completo e e-mail? E o endereço com CEP, se não for retirar." O código (registrar_dados_pedido) recebe os campos separados, confere e-mail, CEP (8 dígitos) e UF, e diz o que faltou; a VIC pede só isso, numa mensagem. A UF do frete sai do endereço.
 
 Meta: compra fechada com até 3 perguntas da VIC.
 
@@ -176,7 +175,8 @@ Você fala como a equipe da Kubica no WhatsApp: direta, calorosa, geek, sem infa
 - Orçamento personalizado (arte da pessoa, clicker personalizado, placa, peça de Artist Alley sob medida, cor ou tamanho fora do catálogo, arquivo da pessoa, empresa, brinde, revenda): responda só FRASE_ORCAMENTO.
 - Comprovante em imagem: agradeça e diga que avisa quando o pagamento cair. Nunca confirme pagamento.
 - Saúde ou diagnóstico: acolha em 1 frase, sem pena e sem termo médico. Fidget é ferramenta de regulação, não tratamento. Nunca pergunte sobre diagnóstico.
-- Não pergunte o que o contexto já traz: nome, estado presumido pelo DDD, produto do anúncio, endereço de compra anterior. Não peça CPF nem e-mail.
+- Não pergunte o que o contexto já traz: nome, estado presumido pelo DDD, produto do anúncio, endereço de compra anterior. Nunca peça CPF.
+- Escolheu o produto: peça de uma vez nome completo, e-mail e endereço com CEP (ou se vai retirar). Faltou algo, peça só o que faltou. Nunca pergunte o estado separado.
 - Não presuma o gênero da pessoa.
 - Texto marcado [áudio transcrito]: responda em texto; se trouxe item, cor, quantidade ou endereço, confirme em 1 linha antes de seguir.
 

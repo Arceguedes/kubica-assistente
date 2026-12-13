@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { Catalogo, disponivel } from '../catalogo/catalogo.js';
-import { validarEmail, validarNome, validarUf } from './contato.js';
+import {
+  completos,
+  juntarDados,
+  ROTULOS,
+  type DadosPedido,
+  type Juncao,
+} from './dados-pedido.js';
+import { DadosPedidoRepository } from './dados-pedido.repository.js';
 import { TabelaFrete } from './frete.js';
 import {
   PedidosRepository,
@@ -13,6 +20,8 @@ export const MAX_ITENS = 10;
 export const MAX_QUANTIDADE = 99;
 /** Depois disso o resumo vence: o clique em "Gerar link" pede um resumo novo. */
 export const VALIDADE_RESUMO_MS = 24 * 60 * 60_000;
+/** Retirada é na loja, em Fortaleza: o pedido fica com CE e sem frete. */
+export const UF_RETIRADA = 'CE';
 
 /** Resultado da conferência do resumo na hora do clique. */
 export type ConferenciaResumo = 'ok' | 'vencido' | 'mudou';
@@ -23,13 +32,10 @@ export interface ItemPedidoNovo {
   quantidade: unknown;
 }
 
+/** Os dados da cliente vêm do registrar_dados_pedido (guardados por conversa). */
 export interface PedidoNovo {
   conversaId: string;
   agente: string;
-  nome?: unknown;
-  sobrenome?: unknown;
-  email: unknown;
-  uf: unknown;
   itens: unknown;
 }
 
@@ -52,22 +58,38 @@ export class PedidosService {
     private readonly repo: PedidosRepository,
     @Inject(Catalogo) private readonly catalogo: Catalogo,
     @Inject(TabelaFrete) private readonly frete: TabelaFrete,
+    @Inject(DadosPedidoRepository)
+    private readonly dadosRepo: Pick<DadosPedidoRepository, 'obter' | 'salvar'>,
   ) {}
+
+  /**
+   * Junta os dados que a cliente mandou (já separados pela IA) com os que
+   * estavam guardados; o código confere e-mail, CEP e UF.
+   */
+  async registrarDados(
+    conversaId: string,
+    novos: Record<string, unknown>,
+  ): Promise<Juncao> {
+    const juncao = juntarDados(await this.dadosRepo.obter(conversaId), novos);
+    await this.dadosRepo.salvar(conversaId, juncao.dados);
+    return juncao;
+  }
+
+  dadosDaConversa(conversaId: string): Promise<DadosPedido> {
+    return this.dadosRepo.obter(conversaId);
+  }
 
   async preparar(novo: PedidoNovo): Promise<Pedido> {
     const problemas: string[] = [];
-    const nome = validarNome(novo.nome);
-    const sobrenome = validarNome(novo.sobrenome);
-    const email = validarEmail(novo.email);
-    const uf = validarUf(novo.uf);
-    if (!nome) problemas.push('Falta o nome da cliente.');
-    if (!sobrenome) {
+    const guardados = await this.dadosRepo.obter(novo.conversaId);
+    const dados = completos(guardados);
+    if (!dados) {
+      const { faltando } = juntarDados(guardados, {});
       problemas.push(
-        'Falta o sobrenome da cliente: pergunte só o sobrenome e chame de novo com o nome completo.',
+        `Faltam dados da cliente: ${faltando.map((c) => ROTULOS[c as keyof typeof ROTULOS]).join(', ')}. ` +
+          'Peça só isso, numa mensagem, e chame registrar_dados_pedido.',
       );
     }
-    if (!email) problemas.push('O e-mail está faltando ou é inválido.');
-    if (!uf) problemas.push('Falta o estado (UF) de entrega.');
 
     const itens: ItemPedido[] = [];
     const lista = Array.isArray(novo.itens)
@@ -82,7 +104,7 @@ export class PedidosService {
       if (typeof r === 'string') problemas.push(r);
       else itens.push(r);
     }
-    if (problemas.length > 0 || !nome || !sobrenome || !email || !uf) {
+    if (problemas.length > 0 || !dados) {
       throw new ErroPedido(problemas);
     }
 
@@ -90,14 +112,22 @@ export class PedidosService {
       (soma, i) => soma + i.precoUnitCentavos * i.quantidade,
       0,
     );
-    const frete = await this.frete.centavos(uf);
+    // A UF do frete sai do endereço; retirada não tem frete.
+    const uf = dados.entrega?.uf ?? UF_RETIRADA;
+    const frete = dados.retirada ? 0 : await this.frete.centavos(uf);
     const pedido: Pedido = {
       id: randomUUID(),
       conversaId: novo.conversaId,
       agente: novo.agente,
       estado: 'resumo',
       uf,
-      contato: { nome, sobrenome, email },
+      contato: {
+        nome: dados.nome,
+        sobrenome: dados.sobrenome,
+        email: dados.email,
+      },
+      entrega: dados.entrega,
+      retirada: dados.retirada,
       subtotalCentavos: subtotal,
       freteCentavos: frete ?? 0,
       freteACombinar: frete === undefined,

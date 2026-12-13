@@ -13,6 +13,8 @@ const PEDIDO: Pedido = {
   estado: 'resumo',
   uf: 'CE',
   contato: { nome: 'Ana', sobrenome: 'Souza', email: 'ana@exemplo.com' },
+  entrega: null,
+  retirada: false,
   subtotalCentavos: 3980,
   freteCentavos: 1590,
   freteACombinar: false,
@@ -72,6 +74,43 @@ describe('NuvemshopRascunhoPagamento (fetch simulado)', () => {
       products: [{ variant_id: 101, quantity: 2 }],
       shipping: { cost: '15.90' },
     });
+  });
+
+  it('endereço vai no shipping_address (province com o nome do estado, CEP só dígitos)', () => {
+    const corpo = corpoRascunho({
+      ...PEDIDO,
+      uf: 'CE',
+      entrega: {
+        cep: '60160230',
+        rua: 'Rua das Flores',
+        numero: '120',
+        complemento: 'apto 302',
+        bairro: 'Aldeota',
+        cidade: 'Fortaleza',
+        uf: 'CE',
+      },
+    });
+    expect(corpo.shipping).toEqual({
+      cost: '15.90',
+      shipping_address: {
+        address: 'Rua das Flores',
+        number: '120',
+        floor: 'apto 302',
+        locality: 'Aldeota',
+        city: 'Fortaleza',
+        province: 'Ceará',
+        zipcode: '60160230',
+      },
+    });
+  });
+
+  it('retirada: sem endereço e frete "0.00"', () => {
+    const corpo = corpoRascunho({
+      ...PEDIDO,
+      retirada: true,
+      freteCentavos: 0,
+    });
+    expect(corpo.shipping).toEqual({ cost: '0.00' });
   });
 
   it('frete a combinar vai com cost "0.00"', () => {

@@ -18,6 +18,8 @@ const PEDIDO: Pedido = {
   estado: 'resumo',
   uf: 'CE',
   contato: { nome: 'Ana', sobrenome: 'Souza', email: 'ana@exemplo.com' },
+  entrega: null,
+  retirada: false,
   subtotalCentavos: 3990,
   freteCentavos: 0,
   freteACombinar: true,

@@ -6,6 +6,7 @@ import { criarBuscarProdutos } from '../../ferramentas/buscar-produtos.js';
 import { criarMostrarFoto } from '../../ferramentas/mostrar-foto.js';
 import { consultarPolitica } from '../../ferramentas/consultar-politica.js';
 import { criarPrepararPedido } from '../../ferramentas/preparar-pedido.js';
+import { criarRegistrarDadosPedido } from '../../ferramentas/registrar-dados-pedido.js';
 import { PedidosService } from '../../pedidos/pedidos.service.js';
 import { consultarPrazo } from '../../ferramentas/consultar-prazo.js';
 import type { FerramentaExecutavel } from '../../ferramentas/ferramenta.js';
@@ -21,7 +22,7 @@ export const MAX_TOKENS = 600;
 export function ferramentasDaVic(
   busca: BuscaCatalogo,
   eventos: Pick<EventosService, 'registrar'>,
-  pedidos: Pick<PedidosService, 'preparar'>,
+  pedidos: Pick<PedidosService, 'preparar' | 'registrarDados'>,
   catalogo: Pick<Catalogo, 'obter'>,
 ): FerramentaExecutavel[] {
   return [
@@ -29,6 +30,7 @@ export function ferramentasDaVic(
     consultarPolitica,
     criarBuscarProdutos(busca, eventos),
     criarMostrarFoto(catalogo),
+    criarRegistrarDadosPedido(pedidos),
     criarPrepararPedido(pedidos, eventos, 'vic'),
   ];
 }
@@ -44,7 +46,8 @@ export class VicAgente extends Agente {
     @Inject(ModeloLinguagem) private readonly modelo: ModeloLinguagem,
     @Inject(BuscaCatalogo) busca: BuscaCatalogo,
     @Inject(EventosService) eventos: Pick<EventosService, 'registrar'>,
-    @Inject(PedidosService) pedidos: Pick<PedidosService, 'preparar'>,
+    @Inject(PedidosService)
+    pedidos: Pick<PedidosService, 'preparar' | 'registrarDados'>,
     @Inject(Catalogo) catalogo: Pick<Catalogo, 'obter'>,
   ) {
     super();

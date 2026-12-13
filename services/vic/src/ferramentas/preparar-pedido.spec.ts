@@ -2,7 +2,6 @@ import { SaidaConversa } from './ferramenta.js';
 import { criarPrepararPedido } from './preparar-pedido.js';
 import { ErroPedido } from '../pedidos/pedidos.service.js';
 import type { Pedido } from '../pedidos/pedidos.repository.js';
-import { paraLog } from '../ia/laco-ferramentas.js';
 
 const PEDIDO: Pedido = {
   id: '11111111-2222-3333-4444-555555555555',
@@ -11,6 +10,8 @@ const PEDIDO: Pedido = {
   estado: 'resumo',
   uf: 'CE',
   contato: { nome: 'Ana', sobrenome: 'Souza', email: 'ana@gmail.com' },
+  entrega: null,
+  retirada: false,
   subtotalCentavos: 3990,
   freteCentavos: 1590,
   freteACombinar: false,
@@ -35,9 +36,6 @@ const ARGS = {
       quantidade: 1,
     },
   ],
-  nome_completo: 'Ana Souza',
-  email: 'ana@gmail.com',
-  uf: 'CE',
 };
 
 describe('preparar_pedido', () => {
@@ -89,35 +87,14 @@ describe('preparar_pedido', () => {
     );
   });
 
-  it('no log, nome completo e e-mail saem mascarados', () => {
+  it('só recebe os itens: nome, e-mail e endereço vêm do registrar_dados_pedido', () => {
     const f = criarPrepararPedido(
       { preparar: vi.fn() },
       { registrar: vi.fn() },
     );
-    const log = paraLog(ARGS, f);
-    expect(log).not.toMatch(/Ana|Souza|ana@gmail\.com/);
-    expect(log).toContain('a***@g***.com');
-    expect(log).toContain('"uf":"CE"');
-    expect(log).toContain('fidget-cubo-azul');
-  });
-
-  it('o código separa o nome completo; uma palavra só fica sem sobrenome', async () => {
-    const pedidos = { preparar: vi.fn().mockResolvedValue(PEDIDO) };
-    const f = criarPrepararPedido(pedidos, { registrar: vi.fn() });
-
-    await f.executar(
-      { ...ARGS, nome_completo: '  Ana  Maria Souza ' },
-      { conversaId: 'c1' },
-    );
-    await f.executar({ ...ARGS, nome_completo: 'Ana' }, { conversaId: 'c1' });
-
-    expect(pedidos.preparar.mock.calls[0][0]).toMatchObject({
-      nome: 'Ana',
-      sobrenome: 'Maria Souza',
-    });
-    expect(pedidos.preparar.mock.calls[1][0]).toMatchObject({
-      nome: 'Ana',
-      sobrenome: undefined,
-    });
+    expect(f.definicao.parametros.required).toEqual(['itens']);
+    expect(Object.keys(f.definicao.parametros.properties ?? {})).toEqual([
+      'itens',
+    ]);
   });
 });

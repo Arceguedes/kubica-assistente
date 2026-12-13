@@ -38,7 +38,7 @@ function montar(
   modelo = new FalsoModelo([textoSimples('Oi, ', 'Ana!')]),
   conversa: Partial<Conversa> = {},
   intencao: Intencao = 'duvida',
-  pedidos?: Pick<PedidosService, 'preparar'>,
+  pedidos?: Pick<PedidosService, 'preparar' | 'registrarDados'>,
   variaveis: Record<string, string> = {},
 ) {
   const repo = {
@@ -77,7 +77,7 @@ function montar(
         modelo,
         new BuscaCatalogo(new ArquivoCatalogo()),
         eventos,
-        pedidos ?? { preparar: vi.fn() },
+        pedidos ?? { preparar: vi.fn(), registrarDados: vi.fn() },
         new ArquivoCatalogo(),
       ),
     ],
@@ -649,6 +649,8 @@ describe('ChatService', () => {
       estado: 'resumo' as const,
       uf: 'CE',
       contato: { nome: 'Ana', sobrenome: 'Souza', email: 'ana@gmail.com' },
+      entrega: null,
+      retirada: false,
       subtotalCentavos: 3990,
       freteCentavos: 0,
       freteACombinar: true,
@@ -664,7 +666,10 @@ describe('ChatService', () => {
         },
       ],
     };
-    const pedidos = { preparar: vi.fn().mockResolvedValue(pedido) };
+    const pedidos = {
+      preparar: vi.fn().mockResolvedValue(pedido),
+      registrarDados: vi.fn(),
+    };
     const modelo = new FalsoModelo([
       chamada('t1', 'preparar_pedido', {
         itens: [
@@ -674,9 +679,6 @@ describe('ChatService', () => {
             quantidade: 1,
           },
         ],
-        nome_completo: 'Ana Souza',
-        email: 'ana@gmail.com',
-        uf: 'CE',
       }),
       textoSimples('Confere o resumo, por favor.'),
     ]);

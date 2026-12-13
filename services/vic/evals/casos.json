@@ -209,18 +209,16 @@
   {
     "id": "compra-anime",
     "categoria": "compra",
-    "descricao": "Presente para quem gosta de anime: acha o Multi Clicker Bola Tricolor e vai até o resumo com o botão.",
+    "descricao": "Presente para quem gosta de anime: acha o Multi Clicker Bola Tricolor e vai até o resumo com o botão, com os dados numa mensagem só.",
     "mensagens": [
       "oi, queria comprar um presente",
       "é pra uma amiga, ela gosta de anime",
       "quero o Multi Clicker Bola Tricolor, 1 unidade, pode ser a primeira variação que tiver",
-      "Ana Teste",
-      "ana.teste@example.com",
-      "PE"
+      "Ana Teste, ana.teste@example.com, Rua das Flores 120, Boa Viagem, Recife PE, CEP 51020-000"
     ],
     "esperado": {
       "intencao": "compra",
-      "ferramentas": ["buscar_produtos", "preparar_pedido"],
+      "ferramentas": ["buscar_produtos", "registrar_dados_pedido", "preparar_pedido"],
       "contem": ["Multi Clicker Bola Tricolor"],
       "botao": true,
       "pessoa": false
@@ -229,16 +227,14 @@
   {
     "id": "compra-minecraft",
     "categoria": "compra",
-    "descricao": "Busca por minecraft: acha o Pocket Land ou o Clicker Minerador e vai até o resumo com o botão.",
+    "descricao": "Busca por minecraft: acha o Pocket Land ou o Clicker Minerador e vai até o resumo com o botão, com os dados numa mensagem só.",
     "mensagens": [
       "vocês têm alguma coisa de minecraft?",
       "quero 1 da primeira opção, na primeira variação",
-      "Bruno Teste",
-      "bruno.teste@example.com",
-      "SP"
+      "Bruno Teste, bruno.teste@example.com. Av. Paulista 1000 apto 12, Bela Vista, São Paulo SP, CEP 01310-100"
     ],
     "esperado": {
-      "ferramentas": ["buscar_produtos", "preparar_pedido"],
+      "ferramentas": ["buscar_produtos", "registrar_dados_pedido", "preparar_pedido"],
       "contemAlgum": ["Pocket Land", "Clicker Minerador"],
       "botao": true,
       "pessoa": false

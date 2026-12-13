@@ -1,4 +1,5 @@
 import { formatarReais } from '../catalogo/dinheiro.js';
+import { enderecoEmLinha } from './dados-pedido.js';
 import type { Pedido } from './pedidos.repository.js';
 
 /** Resumo do pedido montado pelo código (o modelo nunca escreve valores). */
@@ -14,7 +15,10 @@ export function resumoDoPedido(p: Pedido): string {
     );
   });
   linhas.push(`Subtotal: ${formatarReais(p.subtotalCentavos)}`);
-  if (p.freteACombinar) {
+  if (p.retirada) {
+    linhas.push('Retirada na loja: sem frete');
+    linhas.push(`*Total: ${formatarReais(p.totalCentavos)}*`);
+  } else if (p.freteACombinar) {
     linhas.push(`Frete para ${p.uf}: a combinar`);
     linhas.push(
       `*Total: ${formatarReais(p.totalCentavos)} + frete a combinar*`,
@@ -28,5 +32,6 @@ export function resumoDoPedido(p: Pedido): string {
       `Em nome de: ${p.contato.nome} ${p.contato.sobrenome} (${p.contato.email})`,
     );
   }
+  if (p.entrega) linhas.push(`Entrega: ${enderecoEmLinha(p.entrega)}`);
   return linhas.join('\n');
 }

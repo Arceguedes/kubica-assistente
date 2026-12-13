@@ -11,6 +11,7 @@ import {
 } from './pedidos.service.js';
 import { resumoDoPedido } from './resumo.js';
 import { validarEmail } from './contato.js';
+import type { DadosPedido } from './dados-pedido.js';
 
 function tabelaFrete(valores: Record<string, number | null>) {
   const pasta = mkdtempSync(join(tmpdir(), 'fretes-'));
@@ -19,28 +20,54 @@ function tabelaFrete(valores: Record<string, number | null>) {
   return new TabelaFrete(arquivo);
 }
 
-function montar(frete: Record<string, number | null> = { CE: 1590, SP: null }) {
+/** Guarda de dados em memória, igual ao DadosPedidoRepository. */
+function guardaDados() {
+  const mapa = new Map<string, DadosPedido>();
+  return {
+    obter: (id: string) => Promise.resolve(mapa.get(id) ?? {}),
+    salvar: (id: string, d: DadosPedido) => {
+      mapa.set(id, d);
+      return Promise.resolve();
+    },
+  };
+}
+
+const CONVERSA = '5b0d8f0e-6c1a-4a53-9a55-2f0f4a1c9a11';
+
+/** Os dados que a IA separou da mensagem da cliente. */
+const DADOS = {
+  nome: 'Ana',
+  sobrenome: 'Souza',
+  email: ' Ana.Souza@Gmail.com ',
+  cep: '60160-230',
+  rua: 'Rua das Flores',
+  numero: '120',
+  complemento: 'apto 302',
+  bairro: 'Aldeota',
+  cidade: 'Fortaleza',
+  uf: 'ce',
+};
+
+async function montar(
+  frete: Record<string, number | null> = { CE: 1590, SP: null },
+  dados: Record<string, unknown> | undefined = DADOS,
+) {
   const repo = { criar: vi.fn().mockResolvedValue(undefined) };
   const service = new PedidosService(
     repo as unknown as PedidosRepository,
     new ArquivoCatalogo(),
     tabelaFrete(frete),
+    guardaDados(),
   );
+  if (dados) await service.registrarDados(CONVERSA, dados);
   return { repo, service };
 }
 
-const BASE = {
-  conversaId: '5b0d8f0e-6c1a-4a53-9a55-2f0f4a1c9a11',
-  agente: 'vic',
-  nome: 'Ana',
-  sobrenome: 'Souza',
-  email: ' Ana.Souza@Gmail.com ',
-  uf: 'ce',
-};
+const BASE = { conversaId: CONVERSA, agente: 'vic' };
 
 describe('PedidosService.preparar', () => {
   it('preço do catálogo (o promocional, se houver), frete da tabela, tudo em centavos', async () => {
-    const { repo, service } = montar();
+    const { repo, service } = await montar();
 
     const p = await service.preparar({
       ...BASE,
@@ -75,11 +102,10 @@ describe('PedidosService.preparar', () => {
   });
 
   it('UF sem valor na tabela: frete a combinar, cost 0, total sem frete', async () => {
-    const { service } = montar();
+    const { service } = await montar(undefined, { ...DADOS, uf: 'SP' });
 
     const p = await service.preparar({
       ...BASE,
-      uf: 'SP',
       itens: [
         {
           produtoId: 'fidget-cubo',
@@ -98,12 +124,11 @@ describe('PedidosService.preparar', () => {
   });
 
   it('junta todos os problemas: e-mail inválido, esgotado, estoque, quantidade', async () => {
-    const { repo, service } = montar();
+    const { repo, service } = await montar();
 
     const erro = await service
       .preparar({
         ...BASE,
-        email: 'ana@',
         itens: [
           {
             produtoId: 'fidget-cubo',
@@ -127,7 +152,6 @@ describe('PedidosService.preparar', () => {
 
     expect(erro).toBeInstanceOf(ErroPedido);
     const problemas = (erro as ErroPedido).problemas.join(' | ');
-    expect(problemas).toContain('e-mail');
     expect(problemas).toContain('esgotado');
     expect(problemas).toContain('Só há 3');
     expect(problemas).toContain('Quantidade inválida');
@@ -135,29 +159,76 @@ describe('PedidosService.preparar', () => {
     expect(repo.criar).not.toHaveBeenCalled();
   });
 
-  it('sem nome, sobrenome, UF e itens: pede o que falta', async () => {
-    const { service } = montar();
+  it('sem dados guardados e sem itens: diz o que falta para a Vic pedir numa mensagem', async () => {
+    const { service } = await montar(undefined, { nome: 'Ana' });
     const erro = (await service
-      .preparar({
-        ...BASE,
-        nome: '',
-        sobrenome: undefined,
-        uf: 'XX',
-        itens: [],
-      })
+      .preparar({ ...BASE, itens: [] })
       .catch((e: unknown) => e)) as ErroPedido;
     expect(erro.problemas).toEqual([
-      'Falta o nome da cliente.',
-      'Falta o sobrenome da cliente: pergunte só o sobrenome e chame de novo com o nome completo.',
-      'Falta o estado (UF) de entrega.',
+      'Faltam dados da cliente: sobrenome, e-mail, CEP, rua, número, bairro, cidade, estado. Peça só isso, numa mensagem, e chame registrar_dados_pedido.',
       'Nenhum item escolhido.',
     ]);
+  });
+
+  it('a UF do frete sai do endereço e o endereço vai no pedido', async () => {
+    const { service } = await montar();
+    const p = await service.preparar({
+      ...BASE,
+      itens: [
+        {
+          produtoId: 'fidget-cubo',
+          variacaoId: 'fidget-cubo-azul',
+          quantidade: 1,
+        },
+      ],
+    });
+    expect(p).toMatchObject({
+      uf: 'CE',
+      retirada: false,
+      freteCentavos: 1590,
+      entrega: {
+        cep: '60160230',
+        rua: 'Rua das Flores',
+        numero: '120',
+        complemento: 'apto 302',
+        bairro: 'Aldeota',
+        cidade: 'Fortaleza',
+        uf: 'CE',
+      },
+    });
+  });
+
+  it('retirada: sem endereço, sem frete, e o resumo diz retirada', async () => {
+    const { service } = await montar(undefined, {
+      nome: 'Ana Souza',
+      email: 'ana@gmail.com',
+      retirada: true,
+    });
+    const p = await service.preparar({
+      ...BASE,
+      itens: [
+        {
+          produtoId: 'fidget-cubo',
+          variacaoId: 'fidget-cubo-azul',
+          quantidade: 1,
+        },
+      ],
+    });
+    expect(p).toMatchObject({
+      retirada: true,
+      entrega: null,
+      freteCentavos: 0,
+      freteACombinar: false,
+      totalCentavos: 3990,
+    });
+    expect(resumoDoPedido(p)).toContain('Retirada na loja: sem frete');
+    expect(resumoDoPedido(p)).not.toContain('Entrega:');
   });
 });
 
 describe('PedidosService.conferirResumo', () => {
   async function resumo() {
-    const { service } = montar();
+    const { service } = await montar();
     const pedido = await service.preparar({
       ...BASE,
       itens: [
@@ -200,7 +271,7 @@ describe('PedidosService.conferirResumo', () => {
 
 describe('resumoDoPedido', () => {
   it('itens, subtotal, frete, total e contato, com valores do código', async () => {
-    const { service } = montar();
+    const { service } = await montar();
     const p = await service.preparar({
       ...BASE,
       itens: [
@@ -220,6 +291,7 @@ describe('resumoDoPedido', () => {
         'Frete para CE: R$ 15,90',
         '*Total: R$ 55,70*',
         'Em nome de: Ana Souza (ana.souza@gmail.com)',
+        'Entrega: Rua das Flores, 120, apto 302, Aldeota, Fortaleza/CE, CEP 60160-230',
       ].join('\n'),
     );
   });

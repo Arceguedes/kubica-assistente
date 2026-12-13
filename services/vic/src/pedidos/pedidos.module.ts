@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CatalogoModule } from '../catalogo/catalogo.module.js';
 import { TabelaFrete } from './frete.js';
+import { DadosPedidoRepository } from './dados-pedido.repository.js';
 import { PedidosRepository } from './pedidos.repository.js';
 import { PedidosService } from './pedidos.service.js';
 
@@ -8,6 +9,7 @@ import { PedidosService } from './pedidos.service.js';
   imports: [CatalogoModule],
   providers: [
     PedidosRepository,
+    DadosPedidoRepository,
     PedidosService,
     { provide: TabelaFrete, useFactory: () => new TabelaFrete() },
   ],
