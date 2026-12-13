@@ -8,11 +8,14 @@ import {
   NotFoundException,
   Param,
   Post,
+  Req,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { timingSafeEqual } from 'node:crypto';
+import type { Request } from 'express';
+import { pedidoLocal } from '../demo/local.js';
 import { lerConfigWhatsapp } from './config-whatsapp.js';
 import { AtendimentoService } from './atendimento.service.js';
 import { canalValido, CONTATO_POR_CANAL } from './envio.js';
@@ -22,8 +25,9 @@ import { mascararWaId } from './mascarar.js';
 /**
  * Aviso que a VIC manda à cliente sem ela ter escrito (hoje, "pagamento
  * recebido"), pelo envio do canal: Graph API no WhatsApp, caixa da página
- * na demo. Exige CANAL_TOKEN sempre: o gateway fica exposto pelo túnel,
- * então "chamada local" não prova nada aqui. Vale a janela de 24 h do
+ * na demo. Exige CANAL_TOKEN: o gateway fica exposto pelo túnel, então
+ * "chamada local" só vale sem cabeçalho de proxy, e só para a demo (o aviso
+ * de pago aparece na página mesmo sem CANAL_TOKEN). Vale a janela de 24 h do
  * WhatsApp: fora dela, a Graph API recusa (precisaria de template).
  */
 @Controller('canais/:canal')
@@ -44,14 +48,17 @@ export class AvisoController {
     @Param('canal') canal: string,
     @Headers('x-canal-token') token: string | undefined,
     @Body() corpo: { contato?: unknown; texto?: unknown },
+    @Req() req: Request,
   ): Promise<{ enviado: boolean }> {
-    if (!this.canalToken) {
+    if (!canalValido(canal)) throw new NotFoundException();
+    if (this.canalToken) {
+      if (!tokenConfere(token, this.canalToken)) {
+        throw new UnauthorizedException();
+      }
+    } else if (canal !== 'demo' || !pedidoLocal(req)) {
+      // Sem CANAL_TOKEN, só o aviso da demo feito nesta máquina passa.
       throw new ServiceUnavailableException('CANAL_TOKEN não definido');
     }
-    if (!tokenConfere(token, this.canalToken)) {
-      throw new UnauthorizedException();
-    }
-    if (!canalValido(canal)) throw new NotFoundException();
     const { contato, texto } = corpo ?? {};
     if (
       typeof contato !== 'string' ||

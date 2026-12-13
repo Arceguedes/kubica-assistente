@@ -55,6 +55,14 @@ describe('AvisoCliente', () => {
     });
   });
 
+  it('demo sem CANAL_TOKEN: manda sem o cabeçalho (o gateway aceita só local)', async () => {
+    const id = '0b6f1c9e-3a51-4f7e-9d0a-2f6c1b7e8a90';
+    const { aviso, fetcher } = montar({ canal: 'demo', contato: id }, {});
+    expect(await aviso.avisar('c1', 'Pagamento recebido!')).toBe(true);
+    const [, init] = fetcher.mock.calls[0] as [string, RequestInit];
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json' });
+  });
+
   it('GATEWAY_URL troca o endereço', async () => {
     const { aviso, fetcher } = montar(
       { canal: 'whatsapp', contato: '5585999991234' },

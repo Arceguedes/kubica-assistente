@@ -8,6 +8,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AvisoCliente } from '../avisos/aviso-cliente.js';
+import { formatarReais } from '../catalogo/dinheiro.js';
 import { ChatRepository } from '../chat/chat.repository.js';
 import { EventosService } from '../eventos/eventos.service.js';
 import { FRASE_EQUIPE, FRASE_PAGO, fraseLink } from '../frases.js';
@@ -18,6 +19,16 @@ import {
   type Pagamento,
 } from './pagamentos.repository.js';
 import { ProvedorPagamento } from './provedor-pagamento.js';
+
+/** O que a página "Pagar (teste)" mostra: sem nome nem e-mail. */
+export interface PagamentoTeste {
+  pagamentoId: string;
+  estado: Pagamento['estado'];
+  itens: { descricao: string; valor: string }[];
+  subtotal: string;
+  frete: string;
+  total: string;
+}
 
 export interface LinkGerado {
   pagamentoId: string;
@@ -154,6 +165,32 @@ export class PagamentosService {
     }
     await this.repo.marcarConfirmacao(pagamento.id, ok);
     return (await this.repo.obter(pagamento.id)) ?? pagamento;
+  }
+
+  /**
+   * Dados da página "Pagar (teste)" do gateway. Só existe com o pagamento
+   * falso; com outro provedor (ex.: nuvemshop-rascunho), 404.
+   */
+  async pagamentoTeste(pedidoId: string): Promise<PagamentoTeste> {
+    if (this.provedor.nome !== 'falso') throw new NotFoundException();
+    const pedido = await this.pedidos.obter(pedidoId);
+    const pagamento = pedido && (await this.repo.doPedido(pedido.id));
+    if (!pedido || !pagamento) {
+      throw new NotFoundException('Link de pagamento não encontrado');
+    }
+    return {
+      pagamentoId: pagamento.id,
+      estado: pagamento.estado,
+      itens: pedido.itens.map((i) => ({
+        descricao: `${i.quantidade}x ${i.nome}${i.variacao ? ` (${i.variacao})` : ''}`,
+        valor: formatarReais(i.precoUnitCentavos * i.quantidade),
+      })),
+      subtotal: formatarReais(pedido.subtotalCentavos),
+      frete: pedido.freteACombinar
+        ? 'a combinar'
+        : formatarReais(pedido.freteCentavos),
+      total: formatarReais(pagamento.valorCentavos),
+    };
   }
 
   private resposta(p: Pagamento): LinkGerado {

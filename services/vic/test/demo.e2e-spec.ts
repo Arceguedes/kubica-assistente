@@ -9,8 +9,10 @@ import type pg from 'pg';
 import { AppModule } from './../src/app.module.js';
 import { PG_POOL } from './../src/database/database.module.js';
 import {
+  chamada,
   FalsoModelo,
   textoSimples,
+  type Rodada,
 } from './../src/ia/adaptadores/falso.modelo.js';
 import {
   ModeloLinguagem,
@@ -21,12 +23,22 @@ import { MODELO_RAPIDO } from './../src/ia/ia.module.js';
 import { Embeddings } from './../src/catalogo/embeddings/embeddings.js';
 import { AVISO_LGPD } from './../src/frases.js';
 
-/** Sempre a mesma resposta, sem crédito. */
+/** Sem crédito: cada teste diz o roteiro; o padrão é uma pergunta fixa. */
 class ModeloDeTeste extends ModeloLinguagem {
+  private rodadas: Rodada[] | undefined;
+  private atual: FalsoModelo | undefined;
+  roteiro(...rodadas: Rodada[]) {
+    this.rodadas = rodadas;
+    this.atual = undefined;
+  }
   conversar(pedido: PedidoConversa): AsyncIterable<Evento> {
-    return new FalsoModelo([
-      textoSimples('Que legal! Para quem é o presente?'),
-    ]).conversar(pedido);
+    if (!this.rodadas) {
+      return new FalsoModelo([
+        textoSimples('Que legal! Para quem é o presente?'),
+      ]).conversar(pedido);
+    }
+    this.atual ??= new FalsoModelo(this.rodadas);
+    return this.atual.conversar(pedido);
   }
 }
 
@@ -66,8 +78,11 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
   let app: INestApplication;
   let pool: pg.Pool;
   let gateway: ChildProcess | undefined;
+  const modelo = new ModeloDeTeste();
   let urlGateway: string;
+  let urlVic: string;
   const demoId = randomUUID();
+  const demoCompra = randomUUID();
   const waId = `5500${Date.now()}`.slice(0, 15);
 
   beforeAll(async () => {
@@ -77,9 +92,14 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
     process.env.CATALOGO_PROVEDOR = 'arquivo';
     process.env.PAGAMENTO_PROVEDOR = 'falso';
     process.env.CANAL_TOKEN = CANAL_TOKEN;
+    process.env.PAINEL_TOKEN = 'painel-demo-e2e';
+    // O link do pagamento falso abre a página "Pagar (teste)" deste gateway.
+    const portaGateway = await portaLivre();
+    urlGateway = `http://127.0.0.1:${portaGateway}`;
+    process.env.GATEWAY_URL = urlGateway;
     const m = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(ModeloLinguagem)
-      .useValue(new ModeloDeTeste())
+      .useValue(modelo)
       .overrideProvider(Embeddings)
       .useValue({
         modelo: 'falso-demo-e2e',
@@ -96,14 +116,13 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
     app = m.createNestApplication({ logger: false });
     await app.listen(0, '127.0.0.1');
     const portaVic = (app.getHttpServer().address() as { port: number }).port;
+    urlVic = `http://127.0.0.1:${portaVic}`;
     pool = app.get<pg.Pool>(PG_POOL);
     const pasta = join(import.meta.dirname, '..', 'migrations');
     for (const arquivo of readdirSync(pasta).sort()) {
       await pool.query(readFileSync(join(pasta, arquivo), 'utf8'));
     }
 
-    const portaGateway = await portaLivre();
-    urlGateway = `http://127.0.0.1:${portaGateway}`;
     gateway = spawn(process.execPath, ['dist/main.js'], {
       cwd: GATEWAY,
       stdio: 'ignore',
@@ -119,6 +138,7 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
         WHATSAPP_PHONE_NUMBER_ID: '',
         META_PHONE_NUMBER_ID: '',
         DEMO_TOKEN: '',
+        PAGAMENTO_PROVEDOR: 'falso',
       },
     });
     await esperar(
@@ -133,10 +153,16 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
       await pool.query(
         `DELETE FROM produto_embeddings WHERE modelo = 'falso-demo-e2e'`,
       );
+      const demos = [demoId, demoCompra];
       await pool.query(
-        `DELETE FROM conversas WHERE (canal = 'demo' AND contato = $1)
+        `DELETE FROM pedidos WHERE conversa_id IN (
+           SELECT id FROM conversas WHERE canal = 'demo' AND contato = ANY($1))`,
+        [demos],
+      );
+      await pool.query(
+        `DELETE FROM conversas WHERE (canal = 'demo' AND contato = ANY($1))
                                   OR (canal = 'whatsapp' AND contato = $2)`,
-        [demoId, waId],
+        [demos, waId],
       );
     }
     await app?.close();
@@ -240,5 +266,90 @@ describe('Demo x WhatsApp (e2e, gateway + VIC)', () => {
     );
     expect(rows.map((x) => x.canal)).toEqual(['demo', 'whatsapp']);
     expect(rows[0].textos).toEqual(rows[1].textos);
+  });
+
+  it('ciclo da demo: Gerar link → página "Pagar (teste)" → aviso de pago na conversa e painel conta o pago', async () => {
+    const painel = async () => {
+      const r = await fetch(
+        `${urlVic}/painel/dados?dias=7&token=painel-demo-e2e`,
+      );
+      expect(r.status).toBe(200);
+      return ((await r.json()) as { pedidos: { pagos: number } }).pedidos.pagos;
+    };
+    const pagosAntes = await painel();
+    const demo = async (corpo: object) => {
+      const r = await fetch(`${urlGateway}/demo/mensagem`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversaId: demoCompra, ...corpo }),
+      });
+      expect(r.status).toBe(200);
+      return (
+        (await r.json()) as {
+          mensagens: {
+            texto: string;
+            botoes: { id: string; titulo: string }[];
+          }[];
+        }
+      ).mensagens;
+    };
+
+    modelo.roteiro(
+      chamada('t1', 'preparar_pedido', {
+        itens: [
+          {
+            produto_id: 'chaveiro-pikachu',
+            variacao_id: 'chaveiro-pikachu-amarelo',
+            quantidade: 1,
+          },
+        ],
+        nome_completo: 'Ana Teste',
+        email: 'ana.teste@example.com',
+        uf: 'PE',
+      }),
+      textoSimples('Confere o resumo, por favor.'),
+    );
+    const [resumo] = await demo({ texto: 'quero 1 chaveiro pikachu amarelo' });
+    expect(resumo.texto).toContain('*Resumo do pedido*');
+    expect(resumo.botoes).toEqual([
+      { id: expect.stringMatching(/^gerar_link:/), titulo: 'Gerar link' },
+    ]);
+
+    // Clique em "Gerar link" na página: mesma confirmação, link do gateway.
+    const [link] = await demo({ botaoId: resumo.botoes[0].id });
+    const pedidoId = resumo.botoes[0].id.replace('gerar_link:', '');
+    const url = `${urlGateway}/pagar/${pedidoId}`;
+    expect(link.texto).toBe(`Pronto! Aqui está o link para pagar: ${url}`);
+
+    const pagina = await fetch(url);
+    expect(pagina.status).toBe(200);
+    const html = await pagina.text();
+    expect(html).toContain('Pagar (teste)');
+    expect(html).toContain('Pagamento simulado.');
+    expect(html).not.toContain('ana.teste@example.com');
+
+    // Botão "Pagar": a mesma rota de simular-pago da VIC.
+    const pago = await fetch(url, { method: 'POST' });
+    expect(pago.status).toBe(200);
+    expect(await pago.json()).toMatchObject({ estado: 'confirmado' });
+
+    // A conversa da /demo recebe o aviso de pago.
+    const novas = await fetch(
+      `${urlGateway}/demo/novas?conversaId=${demoCompra}`,
+    );
+    const { mensagens } = (await novas.json()) as {
+      mensagens: { texto: string }[];
+    };
+    expect(mensagens.map((m) => m.texto)).toEqual([
+      'Pagamento recebido! Seu pedido já está com a equipe da Kubica.',
+    ]);
+
+    // Pedido pago no banco e no painel.
+    const { rows } = await pool.query<{ estado: string }>(
+      'SELECT estado FROM pedidos WHERE id = $1',
+      [pedidoId],
+    );
+    expect(rows[0].estado).toBe('pago');
+    expect(await painel()).toBe(pagosAntes + 1);
   });
 });

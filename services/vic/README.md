@@ -56,7 +56,7 @@ A regra fica em `disponivel()` (`src/catalogo/catalogo.ts`) e vale para a busca,
 2. O código confere preço e estoque no catálogo, pega o frete em `data/fretes.json` (UF sem valor = "frete a combinar", 0), grava o pedido (`src/pedidos`) e manda o resumo e o botão "Gerar link". O modelo não vê nenhum valor.
 3. O botão chama `POST /pedidos/:id/confirmar`: o provedor de pagamento (`src/pagamentos`) cria o link, uma vez só por pedido.
 4. Pago: o pedido fica `pago` e só então o código chama `confirmar` no provedor. Na Nuvemshop, é o `POST /draft_orders/{id}/confirm`, que converte o rascunho em pedido. Se falhar, a conversa vai para a equipe.
-5. Na demo (`PAGAMENTO_PROVEDOR=falso`), o pago é simulado com `POST /pagamentos/:id/simular-pago` (essa rota não existe com outro provedor).
+5. Na demo (`PAGAMENTO_PROVEDOR=falso`), o link abre a página "Pagar (teste)" do gateway (`GET /pagar/:pedidoId`, em `GATEWAY_URL`), que avisa que o pagamento é simulado. O botão "Pagar" chama a mesma rota `POST /pagamentos/:id/simular-pago`. A página lê os dados em `GET /pagamentos/teste/:pedidoId` (sem nome nem e-mail). Com outro provedor, essas três rotas não existem (404).
 6. A cliente recebe "Pagamento recebido!…" na conversa. No WhatsApp, o aviso vai pelo gateway (veja abaixo).
 
 ## WhatsApp
@@ -95,7 +95,8 @@ O número de teste da Meta (+1 555) não consegue mandar mensagem para números 
 
 - **Mesmo caminho:** a página chama `POST /demo/mensagem`, que entra no mesmo `AtendimentoService` do webhook (fila por contato, VIC, roteador, eventos), no canal `demo`. A única diferença é o envio: em vez da Graph API (`GraphApi`), a resposta vai para a caixa da página (`DemoEnvio`). As duas implementam a porta `Envio` (`gateway/src/whatsapp/envio.ts`).
 - **Botões:** "Gerar link" vira um botão que manda o `botaoId` pelo mesmo caminho e chega à mesma confirmação da VIC (`/canais/demo/botao` → `PagamentosService.gerarLink`).
-- **Avisos depois:** o aviso de pago entra na caixa pela mesma rota `POST /canais/demo/enviar`, e a página busca em `GET /demo/novas` a cada 4 s.
+- **Avisos depois:** o aviso de pago entra na caixa pela mesma rota `POST /canais/demo/enviar`, e a página busca em `GET /demo/novas` a cada 4 s. Sem `CANAL_TOKEN`, o gateway aceita esse aviso só da demo e só desta máquina, para a demo funcionar sem configurar nada.
+- **Ciclo completo:** "Gerar link" → link para `/pagar/:pedidoId` → "Pagar" → "Pagamento recebido!" aparece na conversa, e o painel conta o pedido como pago.
 - **Acesso:** a página gasta crédito da IA. Sem `DEMO_TOKEN`, só abre na própria máquina (pedido com cabeçalho de proxy ou túnel é recusado). Com `DEMO_TOKEN`, abre de qualquer lugar com `/demo?token=<valor>`.
 - **Banco:** as conversas da demo ficam com `canal = 'demo'` (migração `006_canal_demo.sql`) e aparecem no painel como as do WhatsApp.
 - **Teste:** `test/demo.e2e-spec.ts` (VIC) sobe a VIC e o gateway compilado, manda "oi, queria comprar um presente" pela `/demo` e pelo webhook assinado, e confere que os eventos e as mensagens gravados são iguais.

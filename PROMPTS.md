@@ -233,3 +233,20 @@ Novo item, depois da Etapa 9 ("Prompt 7 - Chat de demonstração"): o envio real
 ```
 
 - **Chat de demonstração:** deu certo. O gateway ganhou a porta `Envio` com dois adaptadores, `GraphApi` (whatsapp) e `DemoEnvio` (caixa em memória da página), e o `AtendimentoService` (fila, VIC, botões, plano B) ficou único: só o envio muda pelo canal. A VIC passou a `/canais/{whatsapp|demo}/...` com `{ contato }`, o mesmo controller e as mesmas regras (o botão só vale para o dono). O aviso de pago chega à página por `/canais/demo/enviar` + `GET /demo/novas`. Migração `006_canal_demo.sql`. A página fica em `gateway/src/demo/demo.html` (um arquivo, sem framework; o `nest build` copia). `DEMO_TOKEN` vazio = só abre na própria máquina, porque o túnel chega como 127.0.0.1 e o pedido com cabeçalho de proxy é recusado. O e2e `services/vic/test/demo.e2e-spec.ts` sobe a VIC e o gateway compilado, manda "oi, queria comprar um presente" pela `/demo` e pelo webhook assinado e confere eventos e mensagens iguais. VIC 210 unitários + 14 e2e (arquivos e2e um por vez, porque dividem o banco); gateway 15 + 15. URL: http://localhost:3000/demo.
+
+---
+
+## Prompt 8 - Fechar o ciclo da demo
+
+**Data:** 2026-12-12
+
+**Resultado:** deu certo nos 2 itens (uma linha por item abaixo).
+
+```text
+Ótimo. Mais 2 itens ("Prompt 8 - Fechar o ciclo da demo"), cada um com teste, commit, push e uma linha no PROMPTS.md:
+1. No modo de pagamento falso, o link deve abrir uma página "Pagar (teste)" no gateway (GET /pagar/:id), deixando claro que é um pagamento simulado, com um botão "Pagar" que chama a mesma rota de simular-pago. Depois do clique, a conversa na /demo mostra o aviso de pago e o painel conta o pedido como pago. Essa página não existe quando PAGAMENTO_PROVEDOR=nuvemshop-rascunho.
+2. Me mostre o placar do eval da Etapa 9 (acertos e contador de número inventado). Se a Etapa 9 não rodou, rode agora com a IA real, uma vez.
+No fim, resuma em até 5 linhas.
+```
+
+- **Item 1** (página "Pagar (teste)"): deu certo. O link do `falso` agora é `GATEWAY_URL/pagar/<pedidoId>` (padrão `http://localhost:3000`). O gateway mostra a página com a faixa "Pagamento simulado. Nenhum dinheiro é cobrado", os itens e o total, lidos em `GET /pagamentos/teste/:pedidoId` (rota nova da VIC, só no `falso` e sem dados pessoais). O botão "Pagar" chama `POST /pagar/:pedidoId`, que chama a mesma `POST /pagamentos/:id/simular-pago`; se já estiver pago, não chama de novo. Com `PAGAMENTO_PROVEDOR=nuvemshop-rascunho`, o gateway dá 404 sem chamar a VIC, e a VIC também. Para o aviso aparecer na demo sem configurar nada, o aviso do canal `demo` passa sem `CANAL_TOKEN` quando vem desta máquina sem cabeçalho de proxy; o do WhatsApp continua exigindo o token. O e2e real (gateway + VIC + Postgres) faz compra pela `/demo` → "Gerar link" → página → "Pagar" e confere "Pagamento recebido!" em `/demo/novas`, o pedido `pago` e o painel com um pago a mais. VIC 213 unitários + 15 e2e; gateway 15 + 21.

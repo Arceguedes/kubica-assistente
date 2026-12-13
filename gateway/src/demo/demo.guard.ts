@@ -7,15 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { timingSafeEqual } from 'node:crypto';
 import type { Request } from 'express';
-
-const LOCAL = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-/** Cabeçalhos de quem passou por proxy ou túnel (ex.: cloudflared). */
-const DE_FORA = [
-  'x-forwarded-for',
-  'cf-connecting-ip',
-  'forwarded',
-  'x-real-ip',
-];
+import { pedidoLocal } from './local.js';
 
 /**
  * A /demo conversa com a VIC (gasta crédito). Com DEMO_TOKEN: exige
@@ -42,9 +34,7 @@ export class DemoGuard implements CanActivate {
       if (igual(recebido, token)) return true;
       throw new ForbiddenException('DEMO_TOKEN inválido');
     }
-    const local = LOCAL.has(req.socket.remoteAddress ?? '');
-    const porProxy = DE_FORA.some((h) => req.headers[h] !== undefined);
-    if (local && !porProxy) return true;
+    if (pedidoLocal(req)) return true;
     throw new ForbiddenException(
       'A demo só abre nesta máquina. Para abrir de fora, defina DEMO_TOKEN e use ?token=',
     );

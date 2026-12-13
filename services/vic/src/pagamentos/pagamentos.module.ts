@@ -21,7 +21,8 @@ export function escolherPagamento(config: ConfigService): ProvedorPagamento {
   const provedor = (get('PAGAMENTO_PROVEDOR') || 'falso').trim().toLowerCase();
   switch (provedor) {
     case 'falso':
-      return new FalsoPagamento(`http://localhost:${get('PORT') || 3001}`);
+      // O link abre a página "Pagar (teste)" do gateway.
+      return new FalsoPagamento(get('GATEWAY_URL') || 'http://localhost:3000');
     case 'nuvemshop-rascunho':
       if (
         (get('CATALOGO_PROVEDOR') || 'arquivo').trim().toLowerCase() !==

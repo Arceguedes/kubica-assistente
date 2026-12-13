@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import type {
   Pedido,
   PedidosRepository,
@@ -75,7 +76,7 @@ describe('PagamentosService', () => {
     const b = await service.gerarLink(PEDIDO.id);
 
     expect(a).toEqual(b);
-    expect(a.url).toContain(`falso-${PEDIDO.id}`);
+    expect(a.url).toBe(`http://localhost:3000/pagar/${PEDIDO.id}`);
     expect(a.mensagem).toBe(`Pronto! Aqui está o link para pagar: ${a.url}`);
     expect(repo.criar).toHaveBeenCalledTimes(1);
     expect(repo.criar).toHaveBeenCalledWith(
@@ -160,6 +161,57 @@ describe('PagamentosService', () => {
       {
         pedidoId: PEDIDO.id,
       },
+    );
+  });
+
+  it('página "Pagar (teste)": itens, total e estado, sem dados pessoais', async () => {
+    const pedido: Pedido = {
+      ...PEDIDO,
+      itens: [
+        {
+          refProduto: 'p',
+          refVariacao: 'v',
+          nome: 'Clicker Barra de Chocolate',
+          variacao: 'Quantidade de botões: 2',
+          quantidade: 1,
+          precoUnitCentavos: 3990,
+        },
+      ],
+    };
+    const { service } = montar(pedido);
+    const { pagamentoId } = await service.gerarLink(PEDIDO.id);
+
+    const t = await service.pagamentoTeste(PEDIDO.id);
+
+    expect(t).toEqual({
+      pagamentoId,
+      estado: 'aguardando',
+      itens: [
+        {
+          descricao: '1x Clicker Barra de Chocolate (Quantidade de botões: 2)',
+          valor: 'R$ 39,90',
+        },
+      ],
+      subtotal: 'R$ 39,90',
+      frete: 'a combinar',
+      total: 'R$ 39,90',
+    });
+    expect(JSON.stringify(t)).not.toContain('ana@exemplo.com');
+    await service.registrarPago(pagamentoId);
+    expect((await service.pagamentoTeste(PEDIDO.id)).estado).toBe('confirmado');
+  });
+
+  it('página "Pagar (teste)": sem link gerado ou com outro provedor, 404', async () => {
+    const { service } = montar();
+    await expect(service.pagamentoTeste(PEDIDO.id)).rejects.toThrow(
+      NotFoundException,
+    );
+    const outro = new FalsoPagamento();
+    Object.defineProperty(outro, 'nome', { value: 'nuvemshop-rascunho' });
+    const comOutro = montar(PEDIDO, outro);
+    await comOutro.service.gerarLink(PEDIDO.id);
+    await expect(comOutro.service.pagamentoTeste(PEDIDO.id)).rejects.toThrow(
+      NotFoundException,
     );
   });
 });

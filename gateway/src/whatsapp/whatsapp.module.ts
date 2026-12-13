@@ -21,6 +21,6 @@ import { VicCliente } from './vic.cliente.js';
     DemoEnvio,
     AtendimentoService,
   ],
-  exports: [AtendimentoService, DemoEnvio],
+  exports: [AtendimentoService, DemoEnvio, VicCliente],
 })
 export class WhatsappModule {}

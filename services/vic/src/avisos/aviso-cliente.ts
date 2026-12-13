@@ -41,7 +41,9 @@ export class AvisoCliente {
     try {
       const c = await this.conversas.canalEContato(conversaId);
       if (!c?.contato || !CANAIS_DO_GATEWAY.includes(c.canal)) return false;
-      if (!this.canalToken) {
+      // Sem CANAL_TOKEN, o gateway só aceita aviso da demo vindo desta
+      // máquina; o do WhatsApp ele recusaria, então nem tenta.
+      if (!this.canalToken && c.canal !== 'demo') {
         this.logger.warn(
           `aviso da conversa ${conversaId} não enviado: CANAL_TOKEN não definido`,
         );
@@ -53,7 +55,7 @@ export class AvisoCliente {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-canal-token': this.canalToken,
+            ...(this.canalToken ? { 'x-canal-token': this.canalToken } : {}),
           },
           body: JSON.stringify({ contato: c.contato, texto }),
           signal: AbortSignal.timeout(20_000),

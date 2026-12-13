@@ -6,14 +6,14 @@ import {
 
 /**
  * Pagamento de mentira, para a demo e os testes (a loja está pausada).
- * O link aponta para a própria API; o pagamento é simulado com
- * POST /pagamentos/:id/simular-pago.
+ * O link abre a página "Pagar (teste)" do gateway (GET /pagar/:pedidoId),
+ * cujo botão chama POST /pagamentos/:id/simular-pago.
  */
 export class FalsoPagamento extends ProvedorPagamento {
   readonly nome = 'falso';
   readonly confirmados: string[] = [];
 
-  constructor(private readonly baseUrl = 'http://localhost:3001') {
+  constructor(private readonly baseUrl = 'http://localhost:3000') {
     super();
   }
 
@@ -21,7 +21,7 @@ export class FalsoPagamento extends ProvedorPagamento {
     const referencia = `falso-${pedido.id}`;
     return Promise.resolve({
       referencia,
-      url: `${this.baseUrl}/pagar/${referencia}`,
+      url: `${this.baseUrl.replace(/\/+$/, '')}/pagar/${pedido.id}`,
     });
   }
 

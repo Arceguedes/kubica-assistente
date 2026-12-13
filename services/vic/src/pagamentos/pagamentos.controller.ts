@@ -1,5 +1,6 @@
 import {
   Controller,
+  Get,
   HttpCode,
   NotFoundException,
   Param,
@@ -17,6 +18,12 @@ export class PagamentosController {
   @HttpCode(200)
   confirmar(@Param('id', ParseUUIDPipe) id: string) {
     return this.pagamentos.gerarLink(id);
+  }
+
+  /** Só com PAGAMENTO_PROVEDOR=falso: dados da página "Pagar (teste)" do gateway. */
+  @Get('pagamentos/teste/:pedidoId')
+  pagamentoTeste(@Param('pedidoId', ParseUUIDPipe) pedidoId: string) {
+    return this.pagamentos.pagamentoTeste(pedidoId);
   }
 
   /** Só com PAGAMENTO_PROVEDOR=falso: simula a cliente pagando (demo). */

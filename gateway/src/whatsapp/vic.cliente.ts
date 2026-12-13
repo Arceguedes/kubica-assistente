@@ -4,6 +4,16 @@ import { lerConfigWhatsapp, type ConfigWhatsapp } from './config-whatsapp.js';
 import type { Botao, CanalGateway } from './envio.js';
 import { FETCH } from './graph-api.js';
 
+/** O que a página "Pagar (teste)" mostra (vem da VIC, sem dados pessoais). */
+export interface PagamentoTeste {
+  pagamentoId: string;
+  estado: string;
+  itens: { descricao: string; valor: string }[];
+  subtotal: string;
+  frete: string;
+  total: string;
+}
+
 export interface RespostaVic {
   texto: string;
   botoes: Botao[];
@@ -38,6 +48,37 @@ export class VicCliente {
     botaoId: string,
   ): Promise<RespostaVic> {
     return this.postar(canal, 'botao', { contato, botaoId });
+  }
+
+  /** Dados do pagamento falso do pedido; undefined se a VIC disser 404. */
+  async pagamentoTeste(pedidoId: string): Promise<PagamentoTeste | undefined> {
+    const r = await this.chamar(
+      'GET',
+      `/pagamentos/teste/${encodeURIComponent(pedidoId)}`,
+    );
+    if (r.status === 404) return undefined;
+    if (!r.ok) throw new Error(`VIC respondeu HTTP ${r.status}`);
+    return (await r.json()) as PagamentoTeste;
+  }
+
+  /** A mesma rota de simular-pago da VIC (só existe no pagamento falso). */
+  async simularPago(pagamentoId: string): Promise<{ estado: string }> {
+    const r = await this.chamar(
+      'POST',
+      `/pagamentos/${encodeURIComponent(pagamentoId)}/simular-pago`,
+    );
+    if (!r.ok) throw new Error(`VIC respondeu HTTP ${r.status}`);
+    return (await r.json()) as { estado: string };
+  }
+
+  private chamar(metodo: string, caminho: string): Promise<Response> {
+    return this.fetcher(`${this.cfg.vicUrl}${caminho}`, {
+      method: metodo,
+      headers: this.cfg.canalToken
+        ? { 'x-canal-token': this.cfg.canalToken }
+        : {},
+      signal: AbortSignal.timeout(30_000),
+    });
   }
 
   private async postar(
