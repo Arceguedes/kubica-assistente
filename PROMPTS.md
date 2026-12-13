@@ -287,3 +287,28 @@ Aumentei o limite da API. Duas correções curtas no feat/vic-voz, cada uma com 
 - **Estoque:** com mais de uma variação, termina só com a pergunta da variação.
 - **Alternativas:** a garantia está no código: `paraAlternativas` devolve até 3 itens só com id, nome e preço (o da variação mais barata; "a partir de" quando os preços variam). O teste monta a lista mais longa do catálogo real e confere que cabe em 280.
 - Obs.: o commit `26e8bfb` ficou com um teste falhando, porque separei as duas regras do mesmo arquivo à mão. O `6bc4056` arrumou; o branch está verde. VIC 241 unitários.
+
+---
+
+## Prompt 10 - Ajustes do teste na /demo
+
+**Data:** 2026-12-13
+
+**Resultado:** deu certo. Eval com a IA real (1 rodada): **29/29**, número inventado 0.
+
+```text
+Ajustes no feat/vic-voz antes do merge ("Prompt 10 - Ajustes do teste na /demo"), cada um com teste, commit e push. Atualize também .claude/skills/kubica-voz-whatsapp/SKILL.md onde a regra mudar.
+1. Apresentação: a 1ª mensagem é "Oi! Aqui é a Vic, do atendimento da Kubica." + a pergunta do que a pessoa procura. Sem "assistente virtual", sem "se quiser falar com alguém da equipe" e sem aviso de dados. Continuam: se perguntarem se é robô, IA ou pessoa, a Vic diz a verdade em 1 linha (é a assistente virtual da Kubica) e segue; nunca diz que é humana. Pediu pessoa, reclamação, defeito, troca ou reembolso continuam indo para a equipe com FRASE_EQUIPE, só não é anunciado antes. Privacidade: só se a pessoa perguntar; aí responde que usa os dados só para o pedido e manda LINK_PRIVACIDADE se tiver valor.
+2. Busca de produtos: a) Crie data/sinonimos.json (o código lê, a IA não) com apelidos por produto e por variação, usados na camada de palavra junto com nome, tags e categorias (Cookie Napolitano 2.0: biscoito gatinho, cookie gatinho, steven universo, steven universe; Biscoito Kubica - Engrenagem: oreo, biscoito oreo, e a variação Cor Bege também atende por "morango"; Pocket Land: minecraft; Clicker Minerador - Concha Brilhosa: minecraft, shulker; Multi Clicker - Bola Tricolor: pokebola, pokemon; Clicker Cachorro no tijolinho: jake, brick jake, hora de aventura, adventure time; Sheikah Slider: zelda, sheikah). b) Ordem: a frase inteira que bate com um apelido, tag ou nome vem primeiro e sozinha; depois, os produtos que têm TODAS as palavras da busca; só sem nenhum desses entram os que batem parte das palavras e a camada de significado. c) Variação por apelido: "morango" escolhe a Cor Bege do Biscoito Engrenagem. d) As tags da Nuvemshop continuam sendo a fonte principal (confira e mostre no teste a lista de tags lida de 3 produtos). Tag nova cadastrada na loja passa a valer sozinha em até 5 minutos, sem mexer no código.
+3. Correção nunca aparece para a cliente: quando a checagem de número achar erro, a resposta inteira é refeita 1 vez antes de ir para a cliente; se errar de novo, vai a versão montada pelo código. No prompt: a Vic não descreve fotos nem afirma o que não veio de ferramenta.
+4. Dados do pedido numa mensagem só: nome completo, e-mail e endereço com CEP, ou se vai retirar. Uma ferramenta registrar_dados_pedido recebe os campos já separados; o código valida e-mail, CEP (8 dígitos) e UF. Faltou algo: a Vic pede só o que faltou, numa mensagem. A UF do frete sai do endereço, e o endereço vai no shipping_address do rascunho. Não pergunte o estado separado.
+5. Eval: o caso "oi" passa a exigir "Vic" e "atendimento da Kubica" e proibir "assistente virtual"; novos casos "você é um robô?", "biscoito gatinho", "oreo", "quero o de morango" depois do Engrenagem.
+Rode lint, typecheck, testes e o eval com a IA real 1 vez. Me mostre o placar e o que falhar. Não faça o merge.
+```
+
+- **1, apresentação:** `APRESENTACAO` em `src/frases.ts` ("Oi! Aqui é a Vic, do atendimento da Kubica."); só "oi" → apresentação + "O que você tá procurando?", sem IA. O aviso de privacidade saiu da 1ª mensagem; `LINK_PRIVACIDADE` vai no prompt do turno, para quando perguntarem. Robô/IA/pessoa: a verdade em 1 linha. Skill atualizada.
+- **2, busca:** `data/sinonimos.json` + `src/catalogo/busca/sinonimos.ts`; a camada de palavra tem 3 passos (frase inteira, todas as palavras, parte + significado) e apelido de variação devolve só a variação. Conferido na loja: as tags já tinham quase todos os apelidos ("biscoito gatinho", "oreo", "morango", "jake", "zelda"…); o teste mostra as tags reais de 3 produtos (Cookie Napolitano 2.0, Biscoito Engrenagem, Pocket Land), que todas vão no texto do embedding, e que tag nova vale depois do cache de 5 min.
+- **3, checagem:** `src/ia/checagem.ts`. O texto da IA só sai no fim do laço; número sem fonte, "de R$ X por R$ X", "Corrigindo…" ou descrição de foto → refaz 1 vez sem ferramentas; errou de novo → lista do último `buscar_produtos` montada pelo código (ou `FRASE_EQUIPE`). Efeito: a resposta não sai mais em pedaços (stream) e, numa falha da IA no meio, só a `FRASE_EQUIPE` aparece.
+- **4, dados do pedido:** ferramenta `registrar_dados_pedido`, tabela `dados_pedido` (migração 007, some com a conversa) e `pedidos.entrega`/`retirada`. `preparar_pedido` recebe só os itens; retirada = sem frete. Resumo com "Entrega: …" ou "Retirada na loja". Rascunho: `shipping.shipping_address` com address, number, floor, locality, city, province (nome do estado) e zipcode. A documentação 2025-03 lista esses campos sem exemplo: o formato de objeto e o nome do estado em `province` ainda precisam ser confirmados num rascunho real.
+- **5, eval:** 29 casos (robo em voz; categoria nova `busca` com biscoito gatinho, oreo e morango); compras mandam os dados numa mensagem.
+- Verificação: VIC 283 unitários + 16 e2e; gateway 21 + 21; `test:exemplo` 4; lint e typecheck limpos.
